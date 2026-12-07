@@ -9,6 +9,8 @@ import type { FantasyTeam } from "./fantasyTeam";
 import type { TournamentConfig } from "./tournamentConfig";
 import type { TournamentDetailStatus } from "./tournamentDetailStatus";
 import type { TournamentGolfer } from "./tournamentGolfer";
+import type { TournamentJoinMode } from "./tournamentJoinMode";
+import type { TournamentVisibility } from "./tournamentVisibility";
 
 export interface TournamentDetail {
   id: number;
@@ -25,6 +27,11 @@ export interface TournamentDetail {
   createdAt: string;
   /** @nullable */
   completedAt?: string | null;
+  /** @nullable */
+  commissionerUserId?: number | null;
+  visibility?: TournamentVisibility;
+  joinMode?: TournamentJoinMode;
+  inviteLinkEnabled?: boolean;
   config: TournamentConfig;
   golfers: TournamentGolfer[];
   teams: FantasyTeam[];

@@ -10,7 +10,7 @@ import {
   SetCaptainParams,
   SetCaptainBody,
   LockDraftParams,
-  JoinTournamentParams,
+  JoinDraftParams,
 } from "@workspace/api-zod";
 import { getCurrentTurnUserId, type DraftType } from "../lib/draft-order";
 import { BadRequestError, ForbiddenError } from "../lib/http-errors";
@@ -333,7 +333,7 @@ router.post("/tournaments/:id/draft/set-captain", asyncHandler(async (req, res):
 }));
 
 async function handleDraftJoin(req: import("express").Request, res: import("express").Response): Promise<void> {
-  const params = JoinTournamentParams.safeParse({ id: parseId(req.params.id) });
+  const params = JoinDraftParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
 
   const userId = requireAuth(req);
