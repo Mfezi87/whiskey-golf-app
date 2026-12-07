@@ -12,6 +12,8 @@ import {
   LockDraftParams,
   JoinTournamentParams,
 } from "@workspace/api-zod";
+import { asyncHandler } from "../middlewares/error-handler";
+import { requireAuth, requireCommissioner } from "../middlewares/require-auth";
 
 const router: IRouter = Router();
 
@@ -289,8 +291,7 @@ async function handleDraftJoin(req: import("express").Request, res: import("expr
   const params = JoinTournamentParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
 
-  const userId = (req.session as { userId?: number }).userId;
-  if (!userId) { res.status(401).json({ error: "Not authenticated" }); return; }
+  const userId = requireAuth(req);
 
   const [tournament] = await db.select().from(tournamentsTable).where(eq(tournamentsTable.id, params.data.id));
   if (!tournament) { res.status(404).json({ error: "Tournament not found" }); return; }
@@ -313,11 +314,12 @@ async function handleDraftJoin(req: import("express").Request, res: import("expr
   res.json(state);
 }
 
-router.post("/tournaments/:id/draft/join", handleDraftJoin);
+router.post("/tournaments/:id/draft/join", asyncHandler(handleDraftJoin));
 
-router.post("/tournaments/:id/draft/lock", async (req, res): Promise<void> => {
+router.post("/tournaments/:id/draft/lock", asyncHandler(async (req, res): Promise<void> => {
   const params = LockDraftParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
 
   const state = await buildDraftState(params.data.id);
   if (!state) { res.status(404).json({ error: "Tournament not found" }); return; }
@@ -346,6 +348,6 @@ router.post("/tournaments/:id/draft/lock", async (req, res): Promise<void> => {
     createdAt: tournament.createdAt.toISOString(),
     completedAt: tournament.completedAt ? tournament.completedAt.toISOString() : null,
   });
-});
+}));
 
 export default router;

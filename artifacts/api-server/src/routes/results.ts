@@ -10,6 +10,8 @@ import {
   GetTournamentScoresParams,
   CompleteTournamentParams,
 } from "@workspace/api-zod";
+import { asyncHandler } from "../middlewares/error-handler";
+import { requireCommissioner } from "../middlewares/require-auth";
 
 const router: IRouter = Router();
 
@@ -38,11 +40,12 @@ router.get("/tournaments/:id/results", async (req, res): Promise<void> => {
   res.json(results.map(({ result, golfer }) => formatResult(result, golfer.golferName)));
 });
 
-router.put("/tournaments/:id/results/:golferPoolId", async (req, res): Promise<void> => {
+router.put("/tournaments/:id/results/:golferPoolId", asyncHandler(async (req, res): Promise<void> => {
   const id = parseId(req.params.id);
   const golferPoolId = parseId(req.params.golferPoolId);
   const params = UpsertGolferResultParams.safeParse({ id, golferPoolId });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
   const body = UpsertGolferResultBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
@@ -86,13 +89,14 @@ router.put("/tournaments/:id/results/:golferPoolId", async (req, res): Promise<v
   }
 
   res.json(formatResult(result, golfer.golferName));
-});
+}));
 
-router.put("/tournaments/:id/results/:golferPoolId/replacement", async (req, res): Promise<void> => {
+router.put("/tournaments/:id/results/:golferPoolId/replacement", asyncHandler(async (req, res): Promise<void> => {
   const id = parseId(req.params.id);
   const golferPoolId = parseId(req.params.golferPoolId);
   const params = UpsertReplacementResultParams.safeParse({ id, golferPoolId });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
   const body = UpsertReplacementResultBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
@@ -167,7 +171,7 @@ router.put("/tournaments/:id/results/:golferPoolId/replacement", async (req, res
     bogeys: repResult.bogeys ?? null,
     replacementScore: repResult.replacementScore ? Number(repResult.replacementScore) : null,
   });
-});
+}));
 
 async function calculateTournamentScores(tournamentId: number) {
   const [config] = await db.select().from(tournamentConfigsTable).where(eq(tournamentConfigsTable.tournamentId, tournamentId));

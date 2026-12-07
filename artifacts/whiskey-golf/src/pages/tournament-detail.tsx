@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArrowLeft, Upload, RefreshCw, Trophy, User, Star, Lock, CheckCircle2, Plus, Minus, AlertTriangle, Trash2 } from "lucide-react";
 import { useInterval } from "@/hooks/useInterval";
+import { errorFromResponse, getApiErrorMessage } from "@/lib/api-error";
 
 type Tab = "golfers" | "draft" | "results" | "scores" | "participants" | "settings";
 
@@ -213,7 +214,7 @@ export default function TournamentDetailPage() {
           },
           onError: (err) => {
             e.target.value = "";
-            toast({ title: "Upload failed", description: (err as Error).message, variant: "destructive" });
+            toast({ title: "Upload failed", description: getApiErrorMessage(err), variant: "destructive" });
           },
         }
       );
@@ -224,7 +225,10 @@ export default function TournamentDetailPage() {
   const handleAutoSalary = () => {
     autoSalaryMutation.mutate(
       { id, data: { salaryMin: config?.salaryMin ?? 3, salaryMax: config?.salaryMax ?? 30 } },
-      { onSuccess: invalidateGolfers }
+      {
+        onSuccess: invalidateGolfers,
+        onError: (err) => toast({ title: "Auto-salary failed", description: getApiErrorMessage(err), variant: "destructive" }),
+      }
     );
   };
 
@@ -261,8 +265,11 @@ export default function TournamentDetailPage() {
           onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetTournamentQueryKey(id) }),
         });
       },
+      onError: (err) => toast({ title: "Could not lock draft", description: getApiErrorMessage(err), variant: "destructive" }),
     });
   };
+
+  const isCommissioner = t?.commissionerUserId != null && user?.id === t.commissionerUserId;
 
   const handleComplete = () => {
     completeMutation.mutate({ id }, {
@@ -363,13 +370,13 @@ export default function TournamentDetailPage() {
             </p>
           </div>
           <div className="flex gap-2 flex-shrink-0">
-            {t.status === "draft" && !draft?.isLocked && (
+            {isCommissioner && t.status === "draft" && !draft?.isLocked && (
               <Button variant="outline" size="sm" onClick={handleLockDraft} disabled={lockMutation.isPending} data-testid="button-lock-draft">
                 <Lock className="w-4 h-4 sm:mr-2" />
                 <span className="hidden sm:inline">Lock Draft & Go Live</span>
               </Button>
             )}
-            {t.status === "live" && (
+            {isCommissioner && t.status === "live" && (
               <Button size="sm" onClick={handleComplete} disabled={completeMutation.isPending} data-testid="button-complete">
                 <CheckCircle2 className="w-4 h-4 sm:mr-2" />
                 <span className="hidden sm:inline">{completeMutation.isPending ? "Completing..." : "Complete Tournament"}</span>
@@ -399,7 +406,8 @@ export default function TournamentDetailPage() {
         {/* GOLFERS TAB */}
         {tab === "golfers" && (
           <div className="space-y-4">
-            <div className="flex items-center gap-3">
+            {isCommissioner && (
+            <div className="flex items-center gap-3 flex-wrap">
               <input
                 type="file"
                 ref={fileRef}
@@ -432,6 +440,7 @@ export default function TournamentDetailPage() {
                 CSV: golferName, nationality, region (EU/US/ROW), avgOdds, worldRanking, salary (opt), marketRank (opt)
               </span>
             </div>
+            )}
 
             {gLoading ? (
               <div className="space-y-2">
@@ -716,6 +725,7 @@ export default function TournamentDetailPage() {
             setEditState={setResultsEditState}
             repState={resultsRepState}
             setRepState={setResultsRepState}
+            canEdit={!!isCommissioner}
           />
         )}
 
@@ -741,8 +751,8 @@ export default function TournamentDetailPage() {
             userId={user?.id ?? null}
             onSaved={() => { invalidateConfig(); invalidatePositionPoints(); queryClient.invalidateQueries({ queryKey: getGetTournamentQueryKey(id) }); }}
             onDeleteTournament={async () => {
-              const res = await fetch(`/api/tournaments/${id}`, { method: "DELETE" });
-              if (!res.ok) throw new Error(await res.text());
+              const res = await fetch(`/api/tournaments/${id}`, { method: "DELETE", credentials: "include" });
+              if (!res.ok) throw await errorFromResponse(res);
               queryClient.invalidateQueries({ queryKey: ["listTournaments"] });
               navigate("/tournaments");
             }}
@@ -785,6 +795,7 @@ function ResultsTab({
   setEditState,
   repState,
   setRepState,
+  canEdit,
 }: {
   tournamentId: number;
   draftedGolferList: { id: number; golferName: string }[];
@@ -799,6 +810,7 @@ function ResultsTab({
   setEditState: React.Dispatch<React.SetStateAction<Record<number, ResultEditEntry>>>;
   repState: Record<number, ResultRepEntry>;
   setRepState: React.Dispatch<React.SetStateAction<Record<number, ResultRepEntry>>>;
+  canEdit: boolean;
 }) {
   const { toast } = useToast();
 
@@ -828,6 +840,10 @@ function ResultsTab({
   };
 
   const saveResult = (golferPoolId: number) => {
+    if (!canEdit) {
+      toast({ title: "Save failed", description: "Only the commissioner can enter results.", variant: "destructive" });
+      return;
+    }
     const s = getSaved(golferPoolId);
     const e = editState[golferPoolId] ?? {};
     const isMC = Boolean(e.missedCut !== undefined ? e.missedCut : s?.missedCut ?? false);
@@ -849,12 +865,16 @@ function ResultsTab({
           onSaved();
           toast({ title: "Result saved!" });
         },
-        onError: (err) => toast({ title: "Save failed", description: (err as Error).message, variant: "destructive" }),
+        onError: (err) => toast({ title: "Save failed", description: getApiErrorMessage(err), variant: "destructive" }),
       }
     );
   };
 
   const saveReplacement = (originalGolferPoolId: number) => {
+    if (!canEdit) {
+      toast({ title: "Save failed", description: "Only the commissioner can enter results.", variant: "destructive" });
+      return;
+    }
     const rep = repState[originalGolferPoolId] ?? {};
     const replacementGolferPoolId = Number(rep.replacementGolferPoolId);
     if (!replacementGolferPoolId) { toast({ title: "Select a replacement golfer first", variant: "destructive" }); return; }
@@ -876,7 +896,7 @@ function ResultsTab({
           onSaved();
           toast({ title: "Replacement saved!" });
         },
-        onError: (err) => toast({ title: "Save failed", description: (err as Error).message, variant: "destructive" }),
+        onError: (err) => toast({ title: "Save failed", description: getApiErrorMessage(err), variant: "destructive" }),
       }
     );
   };
@@ -891,6 +911,11 @@ function ResultsTab({
 
   return (
     <div className="space-y-4">
+      {!canEdit && draftedGolferList.length > 0 && (
+        <p className="text-xs text-muted-foreground border border-border rounded-lg px-3 py-2">
+          Results are view-only. Only the commissioner can enter or update scores.
+        </p>
+      )}
       {draftedGolferList.length === 0 && (
         <div className="text-center py-12 bg-card border border-card-border rounded-xl">
           <p className="text-sm text-muted-foreground">No golfers drafted yet. Complete the draft first.</p>
@@ -936,7 +961,7 @@ function ResultsTab({
                             onChange={e => setEdit(g.id, field, e.target.value)}
                             data-testid={`input-${field}-${g.id}`}
                             className="w-16 h-8 text-center text-xs mx-auto"
-                            disabled={isMC}
+                            disabled={!canEdit || isMC}
                             placeholder="—"
                           />
                         </td>
@@ -947,7 +972,8 @@ function ResultsTab({
                           checked={isMC}
                           onChange={e => setEdit(g.id, "missedCut", e.target.checked)}
                           data-testid={`checkbox-mc-${g.id}`}
-                          className="w-4 h-4 rounded border-border bg-background text-primary cursor-pointer"
+                          disabled={!canEdit}
+                          className="w-4 h-4 rounded border-border bg-background text-primary cursor-pointer disabled:cursor-not-allowed"
                         />
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">
@@ -960,6 +986,7 @@ function ResultsTab({
                         )}
                       </td>
                       <td className="px-2 py-2">
+                        {canEdit && (
                         <Button
                           size="sm"
                           variant={dirty ? "default" : "ghost"}
@@ -969,6 +996,7 @@ function ResultsTab({
                         >
                           Save
                         </Button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1010,6 +1038,7 @@ function ResultsTab({
                         onChange={e => setRepState(prev => ({ ...prev, [g.id]: { ...prev[g.id], replacementGolferPoolId: e.target.value, dirty: true } }))}
                         className="h-9 px-2 rounded-md border border-input bg-background text-sm text-foreground min-w-[200px]"
                         data-testid={`select-replacement-${g.id}`}
+                        disabled={!canEdit}
                       >
                         <option value="">— Select golfer —</option>
                         {madeTheCutPool.filter(gl => gl.id !== g.id).map(gl => (
@@ -1028,9 +1057,11 @@ function ResultsTab({
                           className="w-16 h-9 text-center text-xs"
                           placeholder="—"
                           data-testid={`input-rep-${field}-${g.id}`}
+                          disabled={!canEdit}
                         />
                       </div>
                     ))}
+                    {canEdit && (
                     <Button
                       size="sm"
                       variant={repDirty ? "default" : "outline"}
@@ -1040,6 +1071,7 @@ function ResultsTab({
                     >
                       {replacementMutation.isPending ? "Saving..." : "Save Replacement"}
                     </Button>
+                    )}
                   </div>
                 </div>
               );
@@ -1698,7 +1730,7 @@ function ConfigTab({
       },
       {
         onSuccess: () => { onSaved(); toast({ title: "Settings saved!" }); },
-        onError: (err) => toast({ title: "Save failed", description: (err as Error).message, variant: "destructive" }),
+        onError: (err) => toast({ title: "Save failed", description: getApiErrorMessage(err), variant: "destructive" }),
       }
     );
   };
@@ -1708,7 +1740,7 @@ function ConfigTab({
       { id: tournamentId, data: { name: tournamentForm.name, courseName: tournamentForm.courseName || undefined, startDate: tournamentForm.startDate, endDate: tournamentForm.endDate, notes: tournamentForm.notes || undefined } },
       {
         onSuccess: () => { onSaved(); toast({ title: "Tournament details saved!" }); },
-        onError: (err) => toast({ title: "Save failed", description: (err as Error).message, variant: "destructive" }),
+        onError: (err) => toast({ title: "Save failed", description: getApiErrorMessage(err), variant: "destructive" }),
       }
     );
   };
@@ -1720,16 +1752,14 @@ function ConfigTab({
       const res = await fetch(`/api/tournaments/${tournamentId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ visibility: accessForm.visibility, joinMode: accessForm.joinMode }),
       });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(d.error ?? `HTTP ${res.status}`);
-      }
+      if (!res.ok) throw await errorFromResponse(res);
       onSaved();
       toast({ title: "Access settings saved!" });
     } catch (err) {
-      toast({ title: "Save failed", description: (err as Error).message, variant: "destructive" });
+      toast({ title: "Save failed", description: getApiErrorMessage(err), variant: "destructive" });
     } finally {
       setAccessSaving(false);
     }
@@ -1740,7 +1770,7 @@ function ConfigTab({
       { id: tournamentId, data: { points: posPoints.map(p => ({ position: p.position, points: Number(p.points) })) } },
       {
         onSuccess: () => { onSaved(); setPosPointsDirty(false); toast({ title: "Position points saved!" }); },
-        onError: (err) => toast({ title: "Save failed", description: (err as Error).message, variant: "destructive" }),
+        onError: (err) => toast({ title: "Save failed", description: getApiErrorMessage(err), variant: "destructive" }),
       }
     );
   };
@@ -1895,11 +1925,15 @@ function ConfigTab({
         </div>
       </div>
 
-      <div className="flex justify-end">
-        <Button onClick={handleSaveConfig} disabled={updateConfigMutation.isPending} data-testid="button-save-config">
-          {updateConfigMutation.isPending ? "Saving..." : "Save Settings"}
-        </Button>
-      </div>
+      {isCommissioner ? (
+        <div className="flex justify-end">
+          <Button onClick={handleSaveConfig} disabled={updateConfigMutation.isPending} data-testid="button-save-config">
+            {updateConfigMutation.isPending ? "Saving..." : "Save Settings"}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">Only the commissioner can change scoring and draft settings.</p>
+      )}
 
       {/* Position Points Table */}
       <div className="bg-card border border-card-border rounded-xl p-6 space-y-4">
@@ -1929,10 +1963,12 @@ function ConfigTab({
                     }}
                     className="h-7 text-xs text-right px-1 flex-1 min-w-0"
                     data-testid={`pos-points-${p.position}`}
+                    disabled={!isCommissioner}
                   />
                 </div>
               ))}
             </div>
+            {isCommissioner && (
             <div className="flex justify-end">
               <Button
                 size="sm"
@@ -1944,11 +1980,13 @@ function ConfigTab({
                 {setPositionPointsMutation.isPending ? "Saving..." : "Save Position Points"}
               </Button>
             </div>
+            )}
           </>
         )}
       </div>
 
       {/* Danger Zone */}
+      {isCommissioner && (
       <div className="bg-card border border-red-800/40 rounded-xl p-6">
         <div className="flex items-center gap-2 mb-4">
           <AlertTriangle className="w-4 h-4 text-red-400" />
@@ -1984,7 +2022,7 @@ function ConfigTab({
                   try {
                     await onDeleteTournament();
                   } catch (err) {
-                    toast({ title: "Delete failed", description: (err as Error).message, variant: "destructive" });
+                    toast({ title: "Delete failed", description: getApiErrorMessage(err), variant: "destructive" });
                     setIsDeleting(false);
                     setShowDeleteConfirm(false);
                   }
@@ -2001,6 +2039,7 @@ function ConfigTab({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

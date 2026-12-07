@@ -4,6 +4,7 @@ import { db, tournamentsTable, usersTable, tournamentParticipantsTable } from "@
 import { eq, and, inArray } from "drizzle-orm";
 import { asyncHandler } from "../middlewares/error-handler";
 import { BadRequestError, UnauthorizedError } from "../lib/http-errors";
+import { requireAuth } from "../middlewares/require-auth";
 import {
   getTournamentOrThrow,
   assertCommissioner,
@@ -31,12 +32,6 @@ function parseId(raw: string | string[]): number {
   const n = parseInt(id, 10);
   if (isNaN(n)) throw new BadRequestError("Invalid id");
   return n;
-}
-
-function requireAuth(session: Record<string, unknown>): number {
-  const userId = session.userId as number | undefined;
-  if (!userId) throw new UnauthorizedError("Must be logged in");
-  return userId;
 }
 
 async function formatParticipant(p: typeof tournamentParticipantsTable.$inferSelect) {
@@ -83,7 +78,7 @@ async function formatParticipants(rows: (typeof tournamentParticipantsTable.$inf
 
 router.get("/tournaments/:id/participants", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
-  const userId = (req.session as Record<string, unknown>).userId as number | undefined ?? null;
+  const userId = req.session.userId ?? null;
 
   const tournament = await getTournamentOrThrow(tournamentId);
   const isCommissioner = userId !== null && tournament.commissionerUserId === userId;
@@ -132,7 +127,7 @@ router.get("/tournaments/:id/participants", asyncHandler(async (req, res): Promi
 
 router.post("/tournaments/:id/request-join", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const tournament = await getTournamentOrThrow(tournamentId);
   assertJoinModeAllows(tournament, "approval_required");
   const participant = await createRequestedParticipant(tournamentId, userId);
@@ -141,7 +136,7 @@ router.post("/tournaments/:id/request-join", asyncHandler(async (req, res): Prom
 
 async function handleOpenJoin(req: import("express").Request, res: import("express").Response): Promise<void> {
   const tournamentId = parseId(req.params.id);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const tournament = await getTournamentOrThrow(tournamentId);
   assertJoinModeAllows(tournament, "open_join");
   const participant = await createJoinedParticipant(tournamentId, userId);
@@ -153,7 +148,7 @@ router.post("/tournaments/:id/open-join", asyncHandler(handleOpenJoin));
 
 router.post("/tournaments/:id/join-via-link", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const tournament = await getTournamentOrThrow(tournamentId);
   assertJoinModeAllows(tournament, "link_only");
 
@@ -167,7 +162,7 @@ router.post("/tournaments/:id/join-via-link", asyncHandler(async (req, res): Pro
 
 router.post("/tournaments/:id/invite", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const tournament = await getTournamentOrThrow(tournamentId);
   assertCommissioner(tournament, userId);
 
@@ -193,7 +188,7 @@ router.post("/tournaments/:id/invite", asyncHandler(async (req, res): Promise<vo
 
 router.post("/tournaments/:id/accept-invite", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const participant = await assertOwnParticipant(tournamentId, userId, "invited");
   const updated = await transitionParticipant(participant, "joined");
   res.json(await formatParticipant(updated));
@@ -201,7 +196,7 @@ router.post("/tournaments/:id/accept-invite", asyncHandler(async (req, res): Pro
 
 router.post("/tournaments/:id/decline-invite", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const participant = await assertOwnParticipant(tournamentId, userId, "invited");
   const updated = await transitionParticipant(participant, "rejected");
   res.json(await formatParticipant(updated));
@@ -210,7 +205,7 @@ router.post("/tournaments/:id/decline-invite", asyncHandler(async (req, res): Pr
 router.post("/tournaments/:id/participants/:participantId/approve", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
   const participantId = parseId(req.params.participantId);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const tournament = await getTournamentOrThrow(tournamentId);
   assertCommissioner(tournament, userId);
 
@@ -225,7 +220,7 @@ router.post("/tournaments/:id/participants/:participantId/approve", asyncHandler
 router.post("/tournaments/:id/participants/:participantId/reject", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
   const participantId = parseId(req.params.participantId);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const tournament = await getTournamentOrThrow(tournamentId);
   assertCommissioner(tournament, userId);
 
@@ -240,7 +235,7 @@ router.post("/tournaments/:id/participants/:participantId/reject", asyncHandler(
 router.post("/tournaments/:id/participants/:participantId/remove", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
   const participantId = parseId(req.params.participantId);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const tournament = await getTournamentOrThrow(tournamentId);
   assertCommissioner(tournament, userId);
 
@@ -254,7 +249,7 @@ router.post("/tournaments/:id/participants/:participantId/remove", asyncHandler(
 
 router.post("/tournaments/:id/leave", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const participant = await assertOwnParticipant(tournamentId, userId, "joined");
   const updated = await transitionParticipant(participant, "left");
   res.json(await formatParticipant(updated));
@@ -262,7 +257,7 @@ router.post("/tournaments/:id/leave", asyncHandler(async (req, res): Promise<voi
 
 router.post("/tournaments/:id/invite-link", asyncHandler(async (req, res): Promise<void> => {
   const tournamentId = parseId(req.params.id);
-  const userId = requireAuth(req.session as Record<string, unknown>);
+  const userId = requireAuth(req);
   const tournament = await getTournamentOrThrow(tournamentId);
   assertCommissioner(tournament, userId);
 
