@@ -5,6 +5,8 @@ import {
   GetTournamentResultsParams,
   UpsertGolferResultParams,
   UpsertGolferResultBody,
+  BulkUpsertGolferResultsParams,
+  BulkUpsertGolferResultsBody,
   UpsertReplacementResultParams,
   UpsertReplacementResultBody,
   GetTournamentScoresParams,
@@ -28,6 +30,87 @@ function formatResult(r: typeof golferResultsTable.$inferSelect, golferName: str
   };
 }
 
+type ResultPayload = {
+  finishPosition?: number | null;
+  birdies?: number | null;
+  eagles?: number | null;
+  bogeys?: number | null;
+  missedCut?: boolean;
+};
+
+type UpsertGolferOutcome =
+  | { ok: true; result: ReturnType<typeof formatResult> }
+  | { ok: false; error: string; status: 400 | 404 };
+
+async function upsertGolferResultRecord(
+  tournamentId: number,
+  golferPoolId: number,
+  data: ResultPayload,
+): Promise<UpsertGolferOutcome> {
+  const [golfer] = await db.select().from(tournamentGolfersTable).where(eq(tournamentGolfersTable.id, golferPoolId));
+  if (!golfer) {
+    return { ok: false, error: "Golfer not found", status: 404 };
+  }
+  if (golfer.tournamentId !== tournamentId) {
+    return { ok: false, error: "Golfer does not belong to this tournament", status: 400 };
+  }
+
+  const [existing] = await db.select().from(golferResultsTable)
+    .where(and(eq(golferResultsTable.tournamentId, tournamentId), eq(golferResultsTable.golferPoolId, golferPoolId)));
+
+  let result;
+  if (existing) {
+    [result] = await db.update(golferResultsTable)
+      .set({
+        finishPosition: data.finishPosition ?? null,
+        birdies: data.birdies ?? null,
+        eagles: data.eagles ?? null,
+        bogeys: data.bogeys ?? null,
+        missedCut: data.missedCut ?? false,
+      })
+      .where(eq(golferResultsTable.id, existing.id))
+      .returning();
+  } else {
+    [result] = await db.insert(golferResultsTable).values({
+      tournamentId,
+      golferPoolId,
+      finishPosition: data.finishPosition ?? null,
+      birdies: data.birdies ?? null,
+      eagles: data.eagles ?? null,
+      bogeys: data.bogeys ?? null,
+      missedCut: data.missedCut ?? false,
+    }).returning();
+  }
+
+  if (data.missedCut !== undefined) {
+    const teamPicks = await db.select().from(fantasyTeamPicksTable)
+      .where(eq(fantasyTeamPicksTable.golferPoolId, golferPoolId));
+    for (const pick of teamPicks) {
+      await db.update(fantasyTeamPicksTable).set({ missedCut: data.missedCut ?? false }).where(eq(fantasyTeamPicksTable.id, pick.id));
+    }
+  }
+
+  return { ok: true, result: formatResult(result, golfer.golferName) };
+}
+
+/** Persist calculated live scores without completing the tournament or setting winners. */
+async function refreshLiveTeamScores(tournamentId: number) {
+  const scores = await calculateTournamentScores(tournamentId);
+  for (const teamScore of scores.teams) {
+    await db.update(fantasyTeamsTable)
+      .set({ totalScore: String(teamScore.totalScore) })
+      .where(eq(fantasyTeamsTable.id, teamScore.teamId));
+
+    for (const slot of teamScore.slots) {
+      await db.update(fantasyTeamPicksTable).set({
+        slotScorePreMultiplier: String(slot.preMultiplierScore),
+        slotScorePostMultiplier: String(slot.finalScore),
+      }).where(eq(fantasyTeamPicksTable.id, slot.pickId));
+    }
+  }
+  return scores;
+}
+
 router.get("/tournaments/:id/results", async (req, res): Promise<void> => {
   const params = GetTournamentResultsParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
@@ -40,6 +123,27 @@ router.get("/tournaments/:id/results", async (req, res): Promise<void> => {
   res.json(results.map(({ result, golfer }) => formatResult(result, golfer.golferName)));
 });
 
+router.put("/tournaments/:id/results", asyncHandler(async (req, res): Promise<void> => {
+  const params = BulkUpsertGolferResultsParams.safeParse({ id: parseId(req.params.id) });
+  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
+  const body = BulkUpsertGolferResultsBody.safeParse(req.body);
+  if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
+
+  const saved = [];
+  for (const item of body.data.results) {
+    const outcome = await upsertGolferResultRecord(params.data.id, item.golferPoolId, item);
+    if (!outcome.ok) {
+      res.status(outcome.status).json({ error: outcome.error });
+      return;
+    }
+    saved.push(outcome.result);
+  }
+
+  const scores = await refreshLiveTeamScores(params.data.id);
+  res.json({ results: saved, scores });
+}));
+
 router.put("/tournaments/:id/results/:golferPoolId", asyncHandler(async (req, res): Promise<void> => {
   const id = parseId(req.params.id);
   const golferPoolId = parseId(req.params.golferPoolId);
@@ -49,46 +153,14 @@ router.put("/tournaments/:id/results/:golferPoolId", asyncHandler(async (req, re
   const body = UpsertGolferResultBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
-  const [golfer] = await db.select().from(tournamentGolfersTable).where(eq(tournamentGolfersTable.id, golferPoolId));
-  if (!golfer) { res.status(404).json({ error: "Golfer not found" }); return; }
-
-  const [existing] = await db.select().from(golferResultsTable)
-    .where(and(eq(golferResultsTable.tournamentId, id), eq(golferResultsTable.golferPoolId, golferPoolId)));
-
-  let result;
-  if (existing) {
-    [result] = await db.update(golferResultsTable)
-      .set({
-        finishPosition: body.data.finishPosition ?? null,
-        birdies: body.data.birdies ?? null,
-        eagles: body.data.eagles ?? null,
-        bogeys: body.data.bogeys ?? null,
-        missedCut: body.data.missedCut ?? false,
-      })
-      .where(eq(golferResultsTable.id, existing.id))
-      .returning();
-  } else {
-    [result] = await db.insert(golferResultsTable).values({
-      tournamentId: id,
-      golferPoolId,
-      finishPosition: body.data.finishPosition ?? null,
-      birdies: body.data.birdies ?? null,
-      eagles: body.data.eagles ?? null,
-      bogeys: body.data.bogeys ?? null,
-      missedCut: body.data.missedCut ?? false,
-    }).returning();
+  const outcome = await upsertGolferResultRecord(id, golferPoolId, body.data);
+  if (!outcome.ok) {
+    res.status(outcome.status).json({ error: outcome.error });
+    return;
   }
 
-  // Update missed cut flag on picks if applicable
-  if (body.data.missedCut !== undefined) {
-    const teamPicks = await db.select().from(fantasyTeamPicksTable)
-      .where(eq(fantasyTeamPicksTable.golferPoolId, golferPoolId));
-    for (const pick of teamPicks) {
-      await db.update(fantasyTeamPicksTable).set({ missedCut: body.data.missedCut ?? false }).where(eq(fantasyTeamPicksTable.id, pick.id));
-    }
-  }
-
-  res.json(formatResult(result, golfer.golferName));
+  await refreshLiveTeamScores(id);
+  res.json(outcome.result);
 }));
 
 router.put("/tournaments/:id/results/:golferPoolId/replacement", asyncHandler(async (req, res): Promise<void> => {
@@ -158,6 +230,8 @@ router.put("/tournaments/:id/results/:golferPoolId/replacement", asyncHandler(as
       replacementScore: String(repScore),
     }).returning();
   }
+
+  await refreshLiveTeamScores(id);
 
   res.json({
     id: repResult.id,
@@ -255,7 +329,7 @@ async function calculateTournamentScores(tournamentId: number) {
     return { teamId: team.id, userId: team.userId, userDisplayName: user.displayName, totalScore, slots };
   }));
 
-  const maxScore = Math.max(...teamScores.map(t => t.totalScore));
+  const maxScore = teamScores.length > 0 ? Math.max(...teamScores.map(t => t.totalScore)) : 0;
   const winnerId = teamScores.find(t => t.totalScore === maxScore)?.userId ?? null;
 
   return { tournamentId, teams: teamScores, winnerId };

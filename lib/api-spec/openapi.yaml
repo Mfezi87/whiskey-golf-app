@@ -647,6 +647,47 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/GolferResult"
+    put:
+      operationId: bulkUpsertGolferResults
+      tags: [results]
+      summary: Enter or update multiple golfer results in one request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkUpsertResultsBody"
+      responses:
+        "200":
+          description: Results saved and live scores refreshed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkUpsertResultsResponse"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Not the commissioner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /tournaments/{id}/results/{golferPoolId}:
     put:
@@ -1469,6 +1510,48 @@ components:
           type: ["integer", "null"]
         missedCut:
           type: boolean
+
+    BulkUpsertResultItem:
+      type: object
+      properties:
+        golferPoolId:
+          type: integer
+        finishPosition:
+          type: ["integer", "null"]
+        birdies:
+          type: ["integer", "null"]
+        eagles:
+          type: ["integer", "null"]
+        bogeys:
+          type: ["integer", "null"]
+        missedCut:
+          type: boolean
+      required:
+        - golferPoolId
+
+    BulkUpsertResultsBody:
+      type: object
+      properties:
+        results:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/BulkUpsertResultItem"
+      required:
+        - results
+
+    BulkUpsertResultsResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/GolferResult"
+        scores:
+          $ref: "#/components/schemas/TournamentScores"
+      required:
+        - results
+        - scores
 
     ReplacementResult:
       type: object

@@ -824,6 +824,72 @@ export const GetTournamentResultsResponse = zod.array(
 );
 
 /**
+ * @summary Enter or update multiple golfer results in one request
+ */
+export const BulkUpsertGolferResultsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const BulkUpsertGolferResultsBody = zod.object({
+  results: zod
+    .array(
+      zod.object({
+        golferPoolId: zod.number(),
+        finishPosition: zod.number().nullish(),
+        birdies: zod.number().nullish(),
+        eagles: zod.number().nullish(),
+        bogeys: zod.number().nullish(),
+        missedCut: zod.boolean().optional(),
+      }),
+    )
+    .min(1),
+});
+
+export const BulkUpsertGolferResultsResponse = zod.object({
+  results: zod.array(
+    zod.object({
+      id: zod.number(),
+      tournamentId: zod.number(),
+      golferPoolId: zod.number(),
+      golferName: zod.string(),
+      finishPosition: zod.number().nullish(),
+      birdies: zod.number().nullish(),
+      eagles: zod.number().nullish(),
+      bogeys: zod.number().nullish(),
+      missedCut: zod.boolean(),
+    }),
+  ),
+  scores: zod.object({
+    tournamentId: zod.number(),
+    teams: zod.array(
+      zod.object({
+        teamId: zod.number(),
+        userId: zod.number(),
+        userDisplayName: zod.string(),
+        totalScore: zod.number(),
+        slots: zod.array(
+          zod.object({
+            pickId: zod.number(),
+            golferName: zod.string(),
+            isCaptain: zod.boolean(),
+            missedCut: zod.boolean(),
+            finishPoints: zod.number(),
+            birdiePoints: zod.number(),
+            eaglePoints: zod.number(),
+            bogeyPenalty: zod.number(),
+            missedCutPenalty: zod.number(),
+            replacementScore: zod.number(),
+            preMultiplierScore: zod.number(),
+            finalScore: zod.number(),
+          }),
+        ),
+      }),
+    ),
+    winnerId: zod.number().nullish(),
+  }),
+});
+
+/**
  * @summary Enter or update a golfer's result
  */
 export const UpsertGolferResultParams = zod.object({

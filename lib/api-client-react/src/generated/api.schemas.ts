@@ -389,12 +389,8 @@ export interface UpsertResultBody {
   missedCut?: boolean;
 }
 
-export interface ReplacementResult {
-  id: number;
-  tournamentId: number;
-  originalPickId: number;
-  replacementGolferPoolId: number;
-  replacementGolferName: string;
+export interface BulkUpsertResultItem {
+  golferPoolId: number;
   /** @nullable */
   finishPosition?: number | null;
   /** @nullable */
@@ -403,20 +399,12 @@ export interface ReplacementResult {
   eagles?: number | null;
   /** @nullable */
   bogeys?: number | null;
-  /** @nullable */
-  replacementScore?: number | null;
+  missedCut?: boolean;
 }
 
-export interface UpsertReplacementBody {
-  replacementGolferPoolId: number;
-  /** @nullable */
-  finishPosition?: number | null;
-  /** @nullable */
-  birdies?: number | null;
-  /** @nullable */
-  eagles?: number | null;
-  /** @nullable */
-  bogeys?: number | null;
+export interface BulkUpsertResultsBody {
+  /** @minItems 1 */
+  results: BulkUpsertResultItem[];
 }
 
 export interface SlotScore {
@@ -447,6 +435,41 @@ export interface TournamentScores {
   teams: TeamScore[];
   /** @nullable */
   winnerId?: number | null;
+}
+
+export interface BulkUpsertResultsResponse {
+  results: GolferResult[];
+  scores: TournamentScores;
+}
+
+export interface ReplacementResult {
+  id: number;
+  tournamentId: number;
+  originalPickId: number;
+  replacementGolferPoolId: number;
+  replacementGolferName: string;
+  /** @nullable */
+  finishPosition?: number | null;
+  /** @nullable */
+  birdies?: number | null;
+  /** @nullable */
+  eagles?: number | null;
+  /** @nullable */
+  bogeys?: number | null;
+  /** @nullable */
+  replacementScore?: number | null;
+}
+
+export interface UpsertReplacementBody {
+  replacementGolferPoolId: number;
+  /** @nullable */
+  finishPosition?: number | null;
+  /** @nullable */
+  birdies?: number | null;
+  /** @nullable */
+  eagles?: number | null;
+  /** @nullable */
+  bogeys?: number | null;
 }
 
 export interface LeaderboardEntry {

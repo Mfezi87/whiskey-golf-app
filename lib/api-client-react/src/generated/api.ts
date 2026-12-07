@@ -20,6 +20,8 @@ import type {
   AddGolferBody,
   AuthResponse,
   AutoSalaryBody,
+  BulkUpsertResultsBody,
+  BulkUpsertResultsResponse,
   CreateTournamentBody,
   CsvUploadBody,
   CsvUploadResponse,
@@ -2329,6 +2331,97 @@ export function useGetTournamentResults<
 }
 
 /**
+ * @summary Enter or update multiple golfer results in one request
+ */
+export const getBulkUpsertGolferResultsUrl = (id: number) => {
+  return `/api/tournaments/${id}/results`;
+};
+
+export const bulkUpsertGolferResults = async (
+  id: number,
+  bulkUpsertResultsBody: BulkUpsertResultsBody,
+  options?: RequestInit,
+): Promise<BulkUpsertResultsResponse> => {
+  return customFetch<BulkUpsertResultsResponse>(
+    getBulkUpsertGolferResultsUrl(id),
+    {
+      ...options,
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(bulkUpsertResultsBody),
+    },
+  );
+};
+
+export const getBulkUpsertGolferResultsMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkUpsertGolferResults>>,
+    TError,
+    { id: number; data: BodyType<BulkUpsertResultsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof bulkUpsertGolferResults>>,
+  TError,
+  { id: number; data: BodyType<BulkUpsertResultsBody> },
+  TContext
+> => {
+  const mutationKey = ["bulkUpsertGolferResults"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof bulkUpsertGolferResults>>,
+    { id: number; data: BodyType<BulkUpsertResultsBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return bulkUpsertGolferResults(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type BulkUpsertGolferResultsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof bulkUpsertGolferResults>>
+>;
+export type BulkUpsertGolferResultsMutationBody =
+  BodyType<BulkUpsertResultsBody>;
+export type BulkUpsertGolferResultsMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Enter or update multiple golfer results in one request
+ */
+export const useBulkUpsertGolferResults = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof bulkUpsertGolferResults>>,
+    TError,
+    { id: number; data: BodyType<BulkUpsertResultsBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof bulkUpsertGolferResults>>,
+  TError,
+  { id: number; data: BodyType<BulkUpsertResultsBody> },
+  TContext
+> => {
+  return useMutation(getBulkUpsertGolferResultsMutationOptions(options));
+};
+
+/**
  * @summary Enter or update a golfer's result
  */
 export const getUpsertGolferResultUrl = (id: number, golferPoolId: number) => {
@@ -2686,7 +2779,7 @@ export const useCompleteTournament = <
  * @summary Join a tournament (creates a fantasy team for the logged-in user)
  */
 export const getJoinTournamentUrl = (id: number) => {
-  return `/api/tournaments/${id}/draft/join`;
+  return `/api/tournaments/${id}/join`;
 };
 
 export const joinTournament = async (
