@@ -1,7 +1,27 @@
-import { useGetLeaderboard, useGetHeadToHead, useGetTournamentHistory, getGetLeaderboardQueryKey, getGetHeadToHeadQueryKey } from "@workspace/api-client-react";
+import { useMemo } from "react";
+import {
+  useGetLeaderboard,
+  useGetHeadToHead,
+  useGetTournamentHistory,
+  useGetScoreProgression,
+  getGetLeaderboardQueryKey,
+  getGetHeadToHeadQueryKey,
+  getGetScoreProgressionQueryKey,
+  type ScoreProgressionEntry,
+} from "@workspace/api-client-react";
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { Layout } from "@/components/Layout";
 import { useAuth } from "@/contexts/AuthContext";
-import { Trophy, Swords, TrendingUp } from "lucide-react";
+import { Trophy, Swords, TrendingUp, Activity } from "lucide-react";
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
+import { buildScoreProgressionChart } from "@/lib/score-progression-chart";
 
 export default function LeaderboardPage() {
   const { user } = useAuth();
@@ -97,6 +117,8 @@ export default function LeaderboardPage() {
           )}
         </div>
 
+        <ScoreProgressionSection />
+
         {/* Head to Head section */}
         <div className="bg-card border border-card-border rounded-xl overflow-hidden">
           <div className="flex items-center gap-2 px-5 py-4 border-b border-border">
@@ -154,6 +176,90 @@ export default function LeaderboardPage() {
         <TournamentHistorySection />
       </div>
     </Layout>
+  );
+}
+
+function ScoreProgressionSection() {
+  const { data: progression, isLoading } = useGetScoreProgression({
+    query: { queryKey: getGetScoreProgressionQueryKey() },
+  });
+
+  const { chartData, players } = useMemo(
+    () => buildScoreProgressionChart((progression as ScoreProgressionEntry[] | undefined) ?? []),
+    [progression],
+  );
+
+  const chartConfig = useMemo(() => {
+    const config: ChartConfig = {};
+    for (const player of players) {
+      config[player.key] = {
+        label: player.displayName,
+        color: player.color,
+      };
+    }
+    return config;
+  }, [players]);
+
+  return (
+    <div className="bg-card border border-card-border rounded-xl overflow-hidden" data-testid="section-score-progression">
+      <div className="flex items-center gap-2 px-5 py-4 border-b border-border">
+        <Activity className="w-4 h-4 text-primary" />
+        <div>
+          <h2 className="font-semibold text-foreground">Score Progression</h2>
+          <p className="text-xs text-muted-foreground">Cumulative points across completed tournaments</p>
+        </div>
+      </div>
+      {isLoading ? (
+        <div className="p-5">
+          <div className="h-56 bg-muted rounded-lg animate-pulse" />
+        </div>
+      ) : chartData.length < 2 ? (
+        <div className="text-center py-12 px-5">
+          <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+          <p className="text-sm text-muted-foreground">
+            {chartData.length === 0
+              ? "Complete a couple tournaments to see rivalry trends"
+              : "Need at least two completed tournaments to chart progression"}
+          </p>
+        </div>
+      ) : (
+        <div className="p-3 sm:p-5">
+          <ChartContainer config={chartConfig} className="aspect-[16/9] w-full min-h-[220px]">
+            <LineChart data={chartData} margin={{ left: 8, right: 12, top: 8, bottom: 0 }}>
+              <CartesianGrid vertical={false} />
+              <XAxis
+                dataKey="tournament"
+                tickLine={false}
+                axisLine={false}
+                tickMargin={8}
+                minTickGap={24}
+              />
+              <YAxis
+                tickLine={false}
+                axisLine={false}
+                tickMargin={8}
+                width={40}
+              />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <ChartLegend content={<ChartLegendContent />} />
+              {players.map((player) => (
+                <Line
+                  key={player.key}
+                  type="monotone"
+                  dataKey={player.key}
+                  name={player.key}
+                  stroke={`var(--color-${player.key})`}
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  connectNulls
+                  activeDot={{ r: 5 }}
+                />
+              ))}
+            </LineChart>
+          </ChartContainer>
+        </div>
+      )}
+    </div>
   );
 }
 

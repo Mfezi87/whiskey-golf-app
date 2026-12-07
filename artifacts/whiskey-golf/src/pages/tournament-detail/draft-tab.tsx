@@ -65,7 +65,14 @@ export function DraftTab({
 <div className="space-y-4">
             {/* Join banner / Manage draft controls */}
             {!draft?.isLocked && (
-              <div className="flex items-center justify-between bg-card border border-card-border rounded-xl px-5 py-3">
+              <div
+                className={`flex items-center justify-between rounded-xl px-5 py-3 border ${
+                  isMyTurn && !effectiveManageMode
+                    ? "bg-primary/15 border-primary/50"
+                    : "bg-card border-card-border"
+                }`}
+                data-testid={isMyTurn && !effectiveManageMode ? "draft-your-turn-banner" : undefined}
+              >
                 <div>
                   {!hasJoined && !effectiveManageMode ? (
                     <p className="text-sm text-muted-foreground">You haven't joined this tournament yet.</p>
@@ -74,8 +81,11 @@ export function DraftTab({
                       Manage mode: picking for <span className="font-bold">{activeTeamForPick?.userDisplayName ?? "..."}</span>
                     </p>
                   ) : isMyTurn ? (
-                    <p className="text-sm text-green-400 font-medium flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block" />
+                    <p className="text-sm text-primary font-bold flex items-center gap-1.5">
+                      <span className="relative flex h-2 w-2">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+                        <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                      </span>
                       It's your turn to pick
                     </p>
                   ) : (
