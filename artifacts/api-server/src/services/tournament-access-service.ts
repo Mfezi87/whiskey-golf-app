@@ -1,6 +1,6 @@
 import { db, tournamentsTable, tournamentParticipantsTable } from "@workspace/db";
 import { eq, and, inArray } from "drizzle-orm";
-import { UnauthorizedError, BadRequestError } from "../lib/http-errors";
+import { ForbiddenError, BadRequestError } from "../lib/http-errors";
 
 export type TournamentRow = typeof tournamentsTable.$inferSelect;
 
@@ -14,10 +14,10 @@ export async function getTournamentOrThrow(id: number): Promise<TournamentRow> {
 
 export function assertCommissioner(tournament: TournamentRow, userId: number): void {
   if (tournament.commissionerUserId === null) {
-    throw new UnauthorizedError("This tournament has no commissioner set (legacy tournament)");
+    throw new ForbiddenError("This tournament has no commissioner set (legacy tournament)");
   }
   if (tournament.commissionerUserId !== userId) {
-    throw new UnauthorizedError("Only the tournament commissioner can perform this action");
+    throw new ForbiddenError("Only the tournament commissioner can perform this action");
   }
 }
 

@@ -6,6 +6,8 @@ import { Plus, Calendar, Trophy, Trash2, AlertTriangle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
+import { errorFromResponse, getApiErrorMessage } from "@/lib/api-error";
 
 function StatusBadge({ status }: { status: string }) {
   const variants: Record<string, string> = {
@@ -69,24 +71,25 @@ export default function TournamentsPage() {
   const { data: tournaments, isLoading } = useListTournaments({ query: { queryKey: getListTournamentsQueryKey() } });
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { user } = useAuth();
   const [, navigate] = useLocation();
   const [pendingDelete, setPendingDelete] = useState<{ id: number; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const list = (tournaments as { id: number; name: string; courseName?: string | null; startDate: string; endDate: string; status: string; winnerId?: number | null }[] | undefined) ?? [];
+  const list = (tournaments as { id: number; name: string; courseName?: string | null; startDate: string; endDate: string; status: string; winnerId?: number | null; commissionerUserId?: number | null }[] | undefined) ?? [];
 
   const handleDelete = async () => {
     if (!pendingDelete) return;
     setIsDeleting(true);
     try {
-      const res = await fetch(`/api/tournaments/${pendingDelete.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(await res.text());
+      const res = await fetch(`/api/tournaments/${pendingDelete.id}`, { method: "DELETE", credentials: "include" });
+      if (!res.ok) throw await errorFromResponse(res);
       queryClient.removeQueries({ queryKey: getListTournamentsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getListTournamentsQueryKey() });
       toast({ title: `"${pendingDelete.name}" deleted` });
       setPendingDelete(null);
     } catch (err) {
-      toast({ title: "Delete failed", description: (err as Error).message, variant: "destructive" });
+      toast({ title: "Delete failed", description: getApiErrorMessage(err), variant: "destructive" });
     } finally {
       setIsDeleting(false);
     }
@@ -152,6 +155,7 @@ export default function TournamentsPage() {
                     )}
                   </div>
                 </Link>
+                {user?.id != null && t.commissionerUserId === user.id && (
                 <button
                   onClick={e => { e.preventDefault(); setPendingDelete({ id: t.id, name: t.name }); }}
                   data-testid={`button-delete-tournament-${t.id}`}
@@ -160,6 +164,7 @@ export default function TournamentsPage() {
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
+                )}
               </div>
             ))}
           </div>

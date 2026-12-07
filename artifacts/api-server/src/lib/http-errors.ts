@@ -22,6 +22,12 @@ export class UnauthorizedError extends HttpError {
   }
 }
 
+export class ForbiddenError extends HttpError {
+  constructor(message = "Forbidden", details?: unknown) {
+    super(403, message, details);
+  }
+}
+
 export class ConflictError extends HttpError {
   constructor(message = "Conflict", details?: unknown) {
     super(409, message, details);

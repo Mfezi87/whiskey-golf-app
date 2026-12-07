@@ -17,6 +17,7 @@ import {
 } from "@workspace/api-zod";
 import { asyncHandler } from "../middlewares/error-handler";
 import { BadRequestError, UnauthorizedError } from "../lib/http-errors";
+import { requireAuth, requireCommissioner } from "../middlewares/require-auth";
 import { assertCommissioner, getTournamentOrThrow, canViewTournament, validateInviteLinkToken } from "../services/tournament-access-service";
 
 const router: IRouter = Router();
@@ -112,8 +113,7 @@ router.get("/tournaments", asyncHandler(async (req, res): Promise<void> => {
 }));
 
 router.post("/tournaments", asyncHandler(async (req, res): Promise<void> => {
-  const userId = (req.session as { userId?: number }).userId;
-  if (!userId) throw new UnauthorizedError("Must be logged in to create a tournament");
+  const userId = requireAuth(req);
 
   const parsed = CreateTournamentBody.safeParse(req.body);
   if (!parsed.success) {
@@ -220,8 +220,9 @@ router.get("/tournaments/:id", asyncHandler(async (req, res): Promise<void> => {
 }));
 
 router.delete("/tournaments/:id", asyncHandler(async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseId(req.params.id);
   if (isNaN(id)) throw new BadRequestError("Invalid tournament id");
+  await requireCommissioner(req, id);
   const [deleted] = await db.delete(tournamentsTable).where(eq(tournamentsTable.id, id)).returning();
   if (!deleted) { res.status(404).json({ error: "Tournament not found" }); return; }
   res.json({ ok: true });
@@ -234,13 +235,11 @@ router.patch("/tournaments/:id", asyncHandler(async (req, res): Promise<void> =>
   const body = UpdateTournamentBody.safeParse(req.body);
   if (!body.success) throw new BadRequestError("Invalid update data", body.error.flatten());
 
-  const userId = (req.session as { userId?: number }).userId;
-
   const tournament = await getTournamentOrThrow(params.data.id);
 
   const isChangingAccess = body.data.visibility !== undefined || body.data.joinMode !== undefined;
   if (isChangingAccess) {
-    if (!userId) throw new UnauthorizedError("Must be logged in");
+    const userId = requireAuth(req);
     assertCommissioner(tournament, userId);
 
     // Prevent visibility/joinMode changes after participants have joined
@@ -286,6 +285,7 @@ router.get("/tournaments/:id/config", asyncHandler(async (req, res): Promise<voi
 router.patch("/tournaments/:id/config", asyncHandler(async (req, res): Promise<void> => {
   const params = UpdateTournamentConfigParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) throw new BadRequestError("Invalid tournament id");
+  await requireCommissioner(req, params.data.id);
   const body = UpdateTournamentConfigBody.safeParse(req.body);
   if (!body.success) throw new BadRequestError("Invalid config data", body.error.flatten());
 
@@ -323,6 +323,7 @@ router.get("/tournaments/:id/position-points", asyncHandler(async (req, res): Pr
 router.post("/tournaments/:id/position-points", asyncHandler(async (req, res): Promise<void> => {
   const params = SetPositionPointsParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) throw new BadRequestError("Invalid tournament id");
+  await requireCommissioner(req, params.data.id);
   const body = SetPositionPointsBody.safeParse(req.body);
   if (!body.success) throw new BadRequestError("Invalid position points data", body.error.flatten());
 

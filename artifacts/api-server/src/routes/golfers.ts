@@ -13,6 +13,8 @@ import {
   AutoGenerateSalariesParams,
   AutoGenerateSalariesBody,
 } from "@workspace/api-zod";
+import { asyncHandler } from "../middlewares/error-handler";
+import { requireCommissioner } from "../middlewares/require-auth";
 
 const router: IRouter = Router();
 
@@ -53,9 +55,10 @@ router.get("/tournaments/:id/golfers", async (req, res): Promise<void> => {
   res.json(golfers.map(formatGolfer));
 });
 
-router.post("/tournaments/:id/golfers", async (req, res): Promise<void> => {
+router.post("/tournaments/:id/golfers", asyncHandler(async (req, res): Promise<void> => {
   const params = AddGolferToTournamentParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
   const body = AddGolferToTournamentBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
@@ -72,11 +75,12 @@ router.post("/tournaments/:id/golfers", async (req, res): Promise<void> => {
   }).returning();
 
   res.status(201).json(formatGolfer(golfer));
-});
+}));
 
-router.post("/tournaments/:id/golfers/csv", async (req, res): Promise<void> => {
+router.post("/tournaments/:id/golfers/csv", asyncHandler(async (req, res): Promise<void> => {
   const params = UploadGolfersCsvParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
   const body = UploadGolfersCsvBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
@@ -162,13 +166,14 @@ router.post("/tournaments/:id/golfers/csv", async (req, res): Promise<void> => {
   }
 
   res.json({ imported, skipped, errors, golfers: inserted.map(formatGolfer) });
-});
+}));
 
-router.patch("/tournaments/:id/golfers/:golferId", async (req, res): Promise<void> => {
+router.patch("/tournaments/:id/golfers/:golferId", asyncHandler(async (req, res): Promise<void> => {
   const idParam = parseId(req.params.id);
   const golferIdParam = parseId(req.params.golferId);
   const params = UpdateTournamentGolferParams.safeParse({ id: idParam, golferId: golferIdParam });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
   const body = UpdateTournamentGolferBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
@@ -188,22 +193,24 @@ router.patch("/tournaments/:id/golfers/:golferId", async (req, res): Promise<voi
     .returning();
   if (!golfer) { res.status(404).json({ error: "Golfer not found" }); return; }
   res.json(formatGolfer(golfer));
-});
+}));
 
-router.delete("/tournaments/:id/golfers/:golferId", async (req, res): Promise<void> => {
+router.delete("/tournaments/:id/golfers/:golferId", asyncHandler(async (req, res): Promise<void> => {
   const idParam = parseId(req.params.id);
   const golferIdParam = parseId(req.params.golferId);
   const params = RemoveGolferFromTournamentParams.safeParse({ id: idParam, golferId: golferIdParam });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
 
   await db.delete(tournamentGolfersTable)
     .where(and(eq(tournamentGolfersTable.id, params.data.golferId), eq(tournamentGolfersTable.tournamentId, params.data.id)));
   res.sendStatus(204);
-});
+}));
 
-router.post("/tournaments/:id/golfers/auto-salary", async (req, res): Promise<void> => {
+router.post("/tournaments/:id/golfers/auto-salary", asyncHandler(async (req, res): Promise<void> => {
   const params = AutoGenerateSalariesParams.safeParse({ id: parseId(req.params.id) });
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  await requireCommissioner(req, params.data.id);
   const body = AutoGenerateSalariesBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
@@ -230,6 +237,6 @@ router.post("/tournaments/:id/golfers/auto-salary", async (req, res): Promise<vo
     updated.push(u);
   }
   res.json(updated.map(formatGolfer));
-});
+}));
 
 export default router;
