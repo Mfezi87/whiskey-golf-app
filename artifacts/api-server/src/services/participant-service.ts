@@ -1,24 +1,15 @@
 import { db, tournamentParticipantsTable, fantasyTeamsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
-import { ConflictError, BadRequestError, UnauthorizedError } from "../lib/http-errors";
+import { BadRequestError, UnauthorizedError } from "../lib/http-errors";
+import {
+  assertCanCreateParticipant,
+  assertTransition,
+  transitionTimestampFields,
+  type ParticipantStatus,
+} from "../lib/participant-transitions";
 
 type ParticipantRow = typeof tournamentParticipantsTable.$inferSelect;
 type Status = ParticipantRow["status"];
-
-const VALID_TRANSITIONS: Record<Status, Status[]> = {
-  invited: ["joined", "rejected", "removed"],
-  requested: ["joined", "rejected"],
-  joined: ["left", "removed"],
-  rejected: [],
-  removed: [],
-  left: [],
-};
-
-function assertTransition(current: Status, next: Status): void {
-  if (!VALID_TRANSITIONS[current]?.includes(next)) {
-    throw new BadRequestError(`Cannot transition participant from '${current}' to '${next}'`);
-  }
-}
 
 export async function getParticipant(tournamentId: number, userId: number): Promise<ParticipantRow | null> {
   const rows = await db
@@ -50,17 +41,7 @@ export async function getAllParticipants(tournamentId: number): Promise<Particip
 
 async function ensureNoActiveParticipant(tournamentId: number, userId: number): Promise<void> {
   const existing = await getParticipant(tournamentId, userId);
-  if (existing) {
-    if (existing.status === "joined") {
-      throw new ConflictError("User is already a participant in this tournament");
-    }
-    if (existing.status === "invited" || existing.status === "requested") {
-      throw new ConflictError(`User already has a pending ${existing.status} record`);
-    }
-    if (existing.status === "rejected" || existing.status === "removed" || existing.status === "left") {
-      throw new BadRequestError(`Cannot re-enter: participant was previously ${existing.status}. A new invitation is required.`);
-    }
-  }
+  assertCanCreateParticipant(existing?.status as ParticipantStatus | undefined);
 }
 
 async function createFantasyTeamIfNeeded(tournamentId: number, userId: number): Promise<void> {
@@ -118,18 +99,12 @@ export async function transitionParticipant(
   participant: ParticipantRow,
   newStatus: Status,
 ): Promise<ParticipantRow> {
-  assertTransition(participant.status, newStatus);
+  assertTransition(participant.status as ParticipantStatus, newStatus as ParticipantStatus);
   const now = new Date();
-  const updates: Partial<ParticipantRow> = { status: newStatus };
-
-  if (newStatus === "joined") {
-    updates.joinedAt = now;
-    updates.respondedAt = now;
-  } else if (newStatus === "rejected" || newStatus === "left") {
-    updates.respondedAt = now;
-  } else if (newStatus === "removed") {
-    updates.removedAt = now;
-  }
+  const updates: Partial<ParticipantRow> = {
+    status: newStatus,
+    ...transitionTimestampFields(newStatus as ParticipantStatus, now),
+  };
 
   const [updated] = await db
     .update(tournamentParticipantsTable)

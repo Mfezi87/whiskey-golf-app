@@ -12,6 +12,7 @@ import {
   LockDraftParams,
   JoinTournamentParams,
 } from "@workspace/api-zod";
+import { getCurrentTurnUserId, type DraftType } from "../lib/draft-order";
 import { BadRequestError, ForbiddenError } from "../lib/http-errors";
 import { asyncHandler } from "../middlewares/error-handler";
 import { requireAuth, requireCommissioner } from "../middlewares/require-auth";
@@ -109,27 +110,11 @@ async function buildDraftState(tournamentId: number) {
 
   let currentTurnUserId: number | null = null;
   if (tournament.status === "draft" && teamsWithPicks.length > 0) {
-    const rosterSize = config?.rosterSize ?? 4;
-    const draftType = config?.draftType ?? "alternate";
-    const totalPicksMade = teamsWithPicks.reduce((sum, t) => sum + t.picks.length, 0);
-    const maxPossiblePicks = teamsWithPicks.length * rosterSize;
-
-    if (totalPicksMade < maxPossiblePicks) {
-      if (draftType === "snake") {
-        // Snake: round-robin, reverses each round
-        // Teams ordered by insertion (join) time
-        const n = teamsWithPicks.length;
-        const round = Math.floor(totalPicksMade / n);
-        const posInRound = totalPicksMade % n;
-        const idx = round % 2 === 0 ? posInRound : n - 1 - posInRound;
-        currentTurnUserId = teamsWithPicks[idx]?.userId ?? null;
-      } else {
-        // Alternate: team with fewest picks goes next; tie broken by join order
-        const minPicks = Math.min(...teamsWithPicks.map(t => t.picks.length));
-        const nextTeam = teamsWithPicks.find(t => t.picks.length === minPicks);
-        currentTurnUserId = nextTeam?.userId ?? null;
-      }
-    }
+    currentTurnUserId = getCurrentTurnUserId({
+      draftType: (config?.draftType ?? "alternate") as DraftType,
+      rosterSize: config?.rosterSize ?? 4,
+      teams: teamsWithPicks.map((t) => ({ userId: t.userId, pickCount: t.picks.length })),
+    });
   }
 
   // Validate each team

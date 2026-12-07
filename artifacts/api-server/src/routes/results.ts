@@ -14,6 +14,11 @@ import {
 } from "@workspace/api-zod";
 import { asyncHandler } from "../middlewares/error-handler";
 import { requireCommissioner } from "../middlewares/require-auth";
+import {
+  computeReplacementScore,
+  computeSlotScore,
+  resolveScoringConfig,
+} from "../lib/scoring";
 
 const router: IRouter = Router();
 
@@ -191,14 +196,8 @@ router.put("/tournaments/:id/results/:golferPoolId/replacement", asyncHandler(as
   const posPoints = await db.select().from(tournamentPositionPointsTable).where(eq(tournamentPositionPointsTable.tournamentId, id)).orderBy(tournamentPositionPointsTable.position);
   const posPointsMap: Record<number, number> = {};
   for (const pp of posPoints) { posPointsMap[pp.position] = Number(pp.points); }
-
-  let repScore = 0;
-  if (body.data.finishPosition && posPointsMap[body.data.finishPosition]) {
-    repScore += posPointsMap[body.data.finishPosition];
-  }
-  if (body.data.birdies) repScore += body.data.birdies * Number(config?.birdiePoints ?? 1);
-  if (body.data.eagles) repScore += body.data.eagles * Number(config?.eaglePoints ?? 3);
-  if (body.data.bogeys) repScore -= body.data.bogeys * Number(config?.bogeyPenalty ?? 0.5);
+  const scoringConfig = resolveScoringConfig(config);
+  const repScore = computeReplacementScore(body.data, posPointsMap, scoringConfig);
 
   // Update the pick with the replacement golfer ID
   await db.update(fantasyTeamPicksTable)
@@ -272,30 +271,15 @@ async function calculateTournamentScores(tournamentId: number) {
       const [repResult] = await db.select().from(replacementResultsTable)
         .where(eq(replacementResultsTable.originalPickId, pick.id));
 
-      const birdiePoints = Number(config?.birdiePoints ?? 1);
-      const eaglePoints = Number(config?.eaglePoints ?? 3);
-      const bogeyPenalty = Number(config?.bogeyPenalty ?? 0.5);
-      const mcPenalty = Number(config?.missedCutPenalty ?? 5);
-      const captainMult = Number(config?.captainMultiplier ?? 2);
-
-      let finishPoints = 0;
-      let birdieBonus = 0;
-      let eagleBonus = 0;
-      let bogeyPen = 0;
-      let mcPen = 0;
-      let repScore = 0;
-
-      const isMissedCut = result?.missedCut ?? pick.missedCut ?? false;
-
-      if (result && !isMissedCut) {
-        // Only count play stats for golfers who made the cut
-        if (result.finishPosition && posPointsMap[result.finishPosition]) finishPoints = posPointsMap[result.finishPosition];
-        if (result.birdies) birdieBonus = result.birdies * birdiePoints;
-        if (result.eagles) eagleBonus = result.eagles * eaglePoints;
-        if (result.bogeys) bogeyPen = result.bogeys * bogeyPenalty;
-      }
-      if (isMissedCut) mcPen = mcPenalty;
-      if (repResult && repResult.replacementScore) repScore = Number(repResult.replacementScore);
+      const scoringConfig = resolveScoringConfig(config);
+      const slot = computeSlotScore({
+        result,
+        pickMissedCut: pick.missedCut,
+        isCaptain: pick.isCaptain,
+        replacementScore: repResult?.replacementScore,
+        positionPoints: posPointsMap,
+        config: scoringConfig,
+      });
 
       // Get replacement golfer name if applicable
       let replacementGolferName: string | null = null;
@@ -305,24 +289,22 @@ async function calculateTournamentScores(tournamentId: number) {
         replacementGolferName = repGolfer?.golferName ?? null;
       }
 
-      const pre = finishPoints + birdieBonus + eagleBonus - bogeyPen - mcPen + repScore;
-      const final = pick.isCaptain ? pre * captainMult : pre;
-      totalScore += final;
+      totalScore += slot.finalScore;
 
       return {
         pickId: pick.id,
         golferName: golfer.golferName,
         isCaptain: pick.isCaptain,
-        missedCut: isMissedCut,
-        finishPoints,
-        birdiePoints: birdieBonus,
-        eaglePoints: eagleBonus,
-        bogeyPenalty: bogeyPen,
-        missedCutPenalty: mcPen,
-        replacementScore: repScore,
+        missedCut: slot.missedCut,
+        finishPoints: slot.finishPoints,
+        birdiePoints: slot.birdiePoints,
+        eaglePoints: slot.eaglePoints,
+        bogeyPenalty: slot.bogeyPenalty,
+        missedCutPenalty: slot.missedCutPenalty,
+        replacementScore: slot.replacementScore,
         replacementGolferName,
-        preMultiplierScore: pre,
-        finalScore: final,
+        preMultiplierScore: slot.preMultiplierScore,
+        finalScore: slot.finalScore,
       };
     }));
 
