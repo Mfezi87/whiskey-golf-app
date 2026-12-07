@@ -10,10 +10,8 @@ import {
   UpdateTournamentConfigParams,
   GetPositionPointsParams,
   SetPositionPointsParams,
-  CreateTournamentBody as GeneratedCreateTournamentBody,
-  UpdateTournamentBody as GeneratedUpdateTournamentBody,
-  CreateTournamentAccessBody,
-  UpdateTournamentAccessBody,
+  CreateTournamentBody,
+  UpdateTournamentBody,
 } from "@workspace/api-zod";
 import { asyncHandler } from "../middlewares/error-handler";
 import { BadRequestError, UnauthorizedError } from "../lib/http-errors";
@@ -25,9 +23,6 @@ const router: IRouter = Router();
 function parseId(raw: string | string[]): number {
   return parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
 }
-
-const CreateTournamentBody = GeneratedCreateTournamentBody.merge(CreateTournamentAccessBody);
-const UpdateTournamentBody = GeneratedUpdateTournamentBody.merge(UpdateTournamentAccessBody);
 
 function formatTournament(t: typeof tournamentsTable.$inferSelect) {
   return {

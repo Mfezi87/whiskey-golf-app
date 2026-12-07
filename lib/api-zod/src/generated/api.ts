@@ -96,6 +96,12 @@ export const ListTournamentsResponseItem = zod.object({
   winnerId: zod.number().nullish(),
   createdAt: zod.string(),
   completedAt: zod.string().nullish(),
+  commissionerUserId: zod.number().nullish(),
+  visibility: zod.enum(["public", "private"]).optional(),
+  joinMode: zod
+    .enum(["open_join", "approval_required", "invite_only", "link_only"])
+    .optional(),
+  inviteLinkEnabled: zod.boolean().optional(),
 });
 export const ListTournamentsResponse = zod.array(ListTournamentsResponseItem);
 
@@ -108,6 +114,10 @@ export const CreateTournamentBody = zod.object({
   startDate: zod.string(),
   endDate: zod.string(),
   notes: zod.string().nullish(),
+  visibility: zod.enum(["public", "private"]).optional(),
+  joinMode: zod
+    .enum(["open_join", "approval_required", "invite_only", "link_only"])
+    .optional(),
   config: zod
     .object({
       draftType: zod.enum(["alternate", "snake"]).optional(),
@@ -149,6 +159,12 @@ export const GetTournamentResponse = zod.object({
   winnerId: zod.number().nullish(),
   createdAt: zod.string(),
   completedAt: zod.string().nullish(),
+  commissionerUserId: zod.number().nullish(),
+  visibility: zod.enum(["public", "private"]).optional(),
+  joinMode: zod
+    .enum(["open_join", "approval_required", "invite_only", "link_only"])
+    .optional(),
+  inviteLinkEnabled: zod.boolean().optional(),
   config: zod.object({
     id: zod.number(),
     tournamentId: zod.number(),
@@ -230,6 +246,10 @@ export const UpdateTournamentBody = zod.object({
   endDate: zod.string().optional(),
   status: zod.enum(["draft", "live", "completed"]).optional(),
   notes: zod.string().nullish(),
+  visibility: zod.enum(["public", "private"]).optional(),
+  joinMode: zod
+    .enum(["open_join", "approval_required", "invite_only", "link_only"])
+    .optional(),
 });
 
 export const UpdateTournamentResponse = zod.object({
@@ -243,6 +263,23 @@ export const UpdateTournamentResponse = zod.object({
   winnerId: zod.number().nullish(),
   createdAt: zod.string(),
   completedAt: zod.string().nullish(),
+  commissionerUserId: zod.number().nullish(),
+  visibility: zod.enum(["public", "private"]).optional(),
+  joinMode: zod
+    .enum(["open_join", "approval_required", "invite_only", "link_only"])
+    .optional(),
+  inviteLinkEnabled: zod.boolean().optional(),
+});
+
+/**
+ * @summary Delete a tournament (commissioner only)
+ */
+export const DeleteTournamentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteTournamentResponse = zod.object({
+  message: zod.string(),
 });
 
 /**
@@ -799,6 +836,12 @@ export const LockDraftResponse = zod.object({
   winnerId: zod.number().nullish(),
   createdAt: zod.string(),
   completedAt: zod.string().nullish(),
+  commissionerUserId: zod.number().nullish(),
+  visibility: zod.enum(["public", "private"]).optional(),
+  joinMode: zod
+    .enum(["open_join", "approval_required", "invite_only", "link_only"])
+    .optional(),
+  inviteLinkEnabled: zod.boolean().optional(),
 });
 
 /**
@@ -1000,16 +1043,22 @@ export const CompleteTournamentResponse = zod.object({
   winnerId: zod.number().nullish(),
   createdAt: zod.string(),
   completedAt: zod.string().nullish(),
+  commissionerUserId: zod.number().nullish(),
+  visibility: zod.enum(["public", "private"]).optional(),
+  joinMode: zod
+    .enum(["open_join", "approval_required", "invite_only", "link_only"])
+    .optional(),
+  inviteLinkEnabled: zod.boolean().optional(),
 });
 
 /**
- * @summary Join a tournament (creates a fantasy team for the logged-in user)
+ * @summary Join the draft room (creates a fantasy team for the logged-in user)
  */
-export const JoinTournamentParams = zod.object({
+export const JoinDraftParams = zod.object({
   id: zod.coerce.number(),
 });
 
-export const JoinTournamentResponse = zod.object({
+export const JoinDraftResponse = zod.object({
   tournamentId: zod.number(),
   status: zod.enum(["draft", "live", "completed"]),
   currentTurnUserId: zod.number().nullish(),
@@ -1065,6 +1114,308 @@ export const JoinTournamentResponse = zod.object({
       valid: zod.boolean(),
     }),
   ),
+});
+
+/**
+ * @summary List participants visible to the current user
+ */
+export const ListTournamentParticipantsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ListTournamentParticipantsQueryParams = zod.object({
+  invite: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Invite-link token (required for link_only access when not already a member)",
+    ),
+});
+
+export const ListTournamentParticipantsResponse = zod.object({
+  participants: zod.array(
+    zod.object({
+      id: zod.number(),
+      tournamentId: zod.number(),
+      userId: zod.number(),
+      username: zod.string(),
+      displayName: zod.string(),
+      status: zod.enum([
+        "invited",
+        "requested",
+        "joined",
+        "rejected",
+        "removed",
+        "left",
+      ]),
+      invitedByUserId: zod.number().nullable(),
+      respondedAt: zod.string().nullable(),
+      joinedAt: zod.string().nullable(),
+      removedAt: zod.string().nullable(),
+      createdAt: zod.string(),
+    }),
+  ),
+  myParticipant: zod.union([
+    zod.object({
+      id: zod.number(),
+      tournamentId: zod.number(),
+      userId: zod.number(),
+      username: zod.string(),
+      displayName: zod.string(),
+      status: zod.enum([
+        "invited",
+        "requested",
+        "joined",
+        "rejected",
+        "removed",
+        "left",
+      ]),
+      invitedByUserId: zod.number().nullable(),
+      respondedAt: zod.string().nullable(),
+      joinedAt: zod.string().nullable(),
+      removedAt: zod.string().nullable(),
+      createdAt: zod.string(),
+    }),
+    zod.null(),
+  ]),
+  isCommissioner: zod.boolean(),
+  tournamentJoinMode: zod.enum([
+    "open_join",
+    "approval_required",
+    "invite_only",
+    "link_only",
+  ]),
+  tournamentVisibility: zod.enum(["public", "private"]),
+  commissionerUserId: zod.number().nullable(),
+});
+
+/**
+ * @summary Request to join an approval_required tournament
+ */
+export const RequestJoinTournamentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Open-join a tournament (joinMode open_join)
+ */
+export const OpenJoinTournamentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Alias for open-join
+ */
+export const OpenJoinTournamentAliasParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Join a link_only tournament with an invite token
+ */
+export const JoinTournamentViaLinkParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const JoinTournamentViaLinkBody = zod.object({
+  token: zod.string().min(1),
+});
+
+/**
+ * @summary Invite a user by username or userId (commissioner only)
+ */
+export const InviteTournamentParticipantParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const InviteTournamentParticipantBody = zod
+  .object({
+    username: zod.string().min(1).optional(),
+    userId: zod.number().min(1).optional(),
+  })
+  .describe("Provide username or userId");
+
+/**
+ * @summary Accept a pending invitation
+ */
+export const AcceptTournamentInviteParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const AcceptTournamentInviteResponse = zod.object({
+  id: zod.number(),
+  tournamentId: zod.number(),
+  userId: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  status: zod.enum([
+    "invited",
+    "requested",
+    "joined",
+    "rejected",
+    "removed",
+    "left",
+  ]),
+  invitedByUserId: zod.number().nullable(),
+  respondedAt: zod.string().nullable(),
+  joinedAt: zod.string().nullable(),
+  removedAt: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Decline a pending invitation
+ */
+export const DeclineTournamentInviteParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeclineTournamentInviteResponse = zod.object({
+  id: zod.number(),
+  tournamentId: zod.number(),
+  userId: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  status: zod.enum([
+    "invited",
+    "requested",
+    "joined",
+    "rejected",
+    "removed",
+    "left",
+  ]),
+  invitedByUserId: zod.number().nullable(),
+  respondedAt: zod.string().nullable(),
+  joinedAt: zod.string().nullable(),
+  removedAt: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Approve a join request (commissioner only)
+ */
+export const ApproveTournamentParticipantParams = zod.object({
+  id: zod.coerce.number(),
+  participantId: zod.coerce.number(),
+});
+
+export const ApproveTournamentParticipantResponse = zod.object({
+  id: zod.number(),
+  tournamentId: zod.number(),
+  userId: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  status: zod.enum([
+    "invited",
+    "requested",
+    "joined",
+    "rejected",
+    "removed",
+    "left",
+  ]),
+  invitedByUserId: zod.number().nullable(),
+  respondedAt: zod.string().nullable(),
+  joinedAt: zod.string().nullable(),
+  removedAt: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Reject an invite or join request (commissioner only)
+ */
+export const RejectTournamentParticipantParams = zod.object({
+  id: zod.coerce.number(),
+  participantId: zod.coerce.number(),
+});
+
+export const RejectTournamentParticipantResponse = zod.object({
+  id: zod.number(),
+  tournamentId: zod.number(),
+  userId: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  status: zod.enum([
+    "invited",
+    "requested",
+    "joined",
+    "rejected",
+    "removed",
+    "left",
+  ]),
+  invitedByUserId: zod.number().nullable(),
+  respondedAt: zod.string().nullable(),
+  joinedAt: zod.string().nullable(),
+  removedAt: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Remove a joined participant (commissioner only)
+ */
+export const RemoveTournamentParticipantParams = zod.object({
+  id: zod.coerce.number(),
+  participantId: zod.coerce.number(),
+});
+
+export const RemoveTournamentParticipantResponse = zod.object({
+  id: zod.number(),
+  tournamentId: zod.number(),
+  userId: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  status: zod.enum([
+    "invited",
+    "requested",
+    "joined",
+    "rejected",
+    "removed",
+    "left",
+  ]),
+  invitedByUserId: zod.number().nullable(),
+  respondedAt: zod.string().nullable(),
+  joinedAt: zod.string().nullable(),
+  removedAt: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Leave a tournament as a joined participant
+ */
+export const LeaveTournamentParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const LeaveTournamentResponse = zod.object({
+  id: zod.number(),
+  tournamentId: zod.number(),
+  userId: zod.number(),
+  username: zod.string(),
+  displayName: zod.string(),
+  status: zod.enum([
+    "invited",
+    "requested",
+    "joined",
+    "rejected",
+    "removed",
+    "left",
+  ]),
+  invitedByUserId: zod.number().nullable(),
+  respondedAt: zod.string().nullable(),
+  joinedAt: zod.string().nullable(),
+  removedAt: zod.string().nullable(),
+  createdAt: zod.string(),
+});
+
+/**
+ * @summary Generate or rotate an invite-link token (commissioner only)
+ */
+export const GenerateTournamentInviteLinkParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GenerateTournamentInviteLinkResponse = zod.object({
+  token: zod.string(),
+  enabled: zod.boolean(),
 });
 
 /**

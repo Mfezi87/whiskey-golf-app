@@ -1,4 +1,4 @@
-import { useListTournaments, getListTournamentsQueryKey } from "@workspace/api-client-react";
+import { useListTournaments, useDeleteTournament, getListTournamentsQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/Layout";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { errorFromResponse, getApiErrorMessage } from "@/lib/api-error";
+import { getApiErrorMessage } from "@/lib/api-error";
 
 function StatusBadge({ status }: { status: string }) {
   const variants: Record<string, string> = {
@@ -74,24 +74,20 @@ export default function TournamentsPage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const [pendingDelete, setPendingDelete] = useState<{ id: number; name: string } | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const deleteMutation = useDeleteTournament();
 
   const list = (tournaments as { id: number; name: string; courseName?: string | null; startDate: string; endDate: string; status: string; winnerId?: number | null; commissionerUserId?: number | null }[] | undefined) ?? [];
 
   const handleDelete = async () => {
     if (!pendingDelete) return;
-    setIsDeleting(true);
     try {
-      const res = await fetch(`/api/tournaments/${pendingDelete.id}`, { method: "DELETE", credentials: "include" });
-      if (!res.ok) throw await errorFromResponse(res);
+      await deleteMutation.mutateAsync({ id: pendingDelete.id });
       queryClient.removeQueries({ queryKey: getListTournamentsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getListTournamentsQueryKey() });
       toast({ title: `"${pendingDelete.name}" deleted` });
       setPendingDelete(null);
     } catch (err) {
       toast({ title: "Delete failed", description: getApiErrorMessage(err), variant: "destructive" });
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -176,7 +172,7 @@ export default function TournamentsPage() {
           tournament={pendingDelete}
           onCancel={() => setPendingDelete(null)}
           onConfirm={handleDelete}
-          isDeleting={isDeleting}
+          isDeleting={deleteMutation.isPending}
         />
       )}
     </Layout>

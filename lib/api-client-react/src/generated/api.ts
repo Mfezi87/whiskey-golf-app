@@ -32,9 +32,15 @@ import type {
   GolferResult,
   HeadToHeadRecord,
   HealthStatus,
+  InviteLinkResponse,
+  InviteParticipantBody,
+  JoinViaLinkBody,
   LeaderboardEntry,
+  ListTournamentParticipantsParams,
   LoginBody,
   MessageResponse,
+  ParticipantListResponse,
+  ParticipantRecord,
   PositionPoints,
   RegisterBody,
   RemovePickBody,
@@ -931,6 +937,90 @@ export const useUpdateTournament = <
   TContext
 > => {
   return useMutation(getUpdateTournamentMutationOptions(options));
+};
+
+/**
+ * @summary Delete a tournament (commissioner only)
+ */
+export const getDeleteTournamentUrl = (id: number) => {
+  return `/api/tournaments/${id}`;
+};
+
+export const deleteTournament = async (
+  id: number,
+  options?: RequestInit,
+): Promise<MessageResponse> => {
+  return customFetch<MessageResponse>(getDeleteTournamentUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteTournamentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTournament>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteTournament>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["deleteTournament"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteTournament>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteTournament(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteTournamentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteTournament>>
+>;
+
+export type DeleteTournamentMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Delete a tournament (commissioner only)
+ */
+export const useDeleteTournament = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTournament>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTournament>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeleteTournamentMutationOptions(options));
 };
 
 /**
@@ -2776,40 +2866,40 @@ export const useCompleteTournament = <
 };
 
 /**
- * @summary Join a tournament (creates a fantasy team for the logged-in user)
+ * @summary Join the draft room (creates a fantasy team for the logged-in user)
  */
-export const getJoinTournamentUrl = (id: number) => {
-  return `/api/tournaments/${id}/join`;
+export const getJoinDraftUrl = (id: number) => {
+  return `/api/tournaments/${id}/draft/join`;
 };
 
-export const joinTournament = async (
+export const joinDraft = async (
   id: number,
   options?: RequestInit,
 ): Promise<DraftState> => {
-  return customFetch<DraftState>(getJoinTournamentUrl(id), {
+  return customFetch<DraftState>(getJoinDraftUrl(id), {
     ...options,
     method: "POST",
   });
 };
 
-export const getJoinTournamentMutationOptions = <
+export const getJoinDraftMutationOptions = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof joinTournament>>,
+    Awaited<ReturnType<typeof joinDraft>>,
     TError,
     { id: number },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof joinTournament>>,
+  Awaited<ReturnType<typeof joinDraft>>,
   TError,
   { id: number },
   TContext
 > => {
-  const mutationKey = ["joinTournament"];
+  const mutationKey = ["joinDraft"];
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       "mutationKey" in options.mutation &&
@@ -2819,44 +2909,1205 @@ export const getJoinTournamentMutationOptions = <
     : { mutation: { mutationKey }, request: undefined };
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof joinTournament>>,
+    Awaited<ReturnType<typeof joinDraft>>,
     { id: number }
   > = (props) => {
     const { id } = props ?? {};
 
-    return joinTournament(id, requestOptions);
+    return joinDraft(id, requestOptions);
   };
 
   return { mutationFn, ...mutationOptions };
 };
 
-export type JoinTournamentMutationResult = NonNullable<
-  Awaited<ReturnType<typeof joinTournament>>
+export type JoinDraftMutationResult = NonNullable<
+  Awaited<ReturnType<typeof joinDraft>>
 >;
 
-export type JoinTournamentMutationError = ErrorType<ErrorResponse>;
+export type JoinDraftMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Join a tournament (creates a fantasy team for the logged-in user)
+ * @summary Join the draft room (creates a fantasy team for the logged-in user)
  */
-export const useJoinTournament = <
+export const useJoinDraft = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof joinTournament>>,
+    Awaited<ReturnType<typeof joinDraft>>,
     TError,
     { id: number },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
-  Awaited<ReturnType<typeof joinTournament>>,
+  Awaited<ReturnType<typeof joinDraft>>,
   TError,
   { id: number },
   TContext
 > => {
-  return useMutation(getJoinTournamentMutationOptions(options));
+  return useMutation(getJoinDraftMutationOptions(options));
+};
+
+/**
+ * @summary List participants visible to the current user
+ */
+export const getListTournamentParticipantsUrl = (
+  id: number,
+  params?: ListTournamentParticipantsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/tournaments/${id}/participants?${stringifiedParams}`
+    : `/api/tournaments/${id}/participants`;
+};
+
+export const listTournamentParticipants = async (
+  id: number,
+  params?: ListTournamentParticipantsParams,
+  options?: RequestInit,
+): Promise<ParticipantListResponse> => {
+  return customFetch<ParticipantListResponse>(
+    getListTournamentParticipantsUrl(id, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListTournamentParticipantsQueryKey = (
+  id: number,
+  params?: ListTournamentParticipantsParams,
+) => {
+  return [
+    `/api/tournaments/${id}/participants`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListTournamentParticipantsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listTournamentParticipants>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  params?: ListTournamentParticipantsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTournamentParticipants>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListTournamentParticipantsQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listTournamentParticipants>>
+  > = ({ signal }) =>
+    listTournamentParticipants(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listTournamentParticipants>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListTournamentParticipantsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listTournamentParticipants>>
+>;
+export type ListTournamentParticipantsQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary List participants visible to the current user
+ */
+
+export function useListTournamentParticipants<
+  TData = Awaited<ReturnType<typeof listTournamentParticipants>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  id: number,
+  params?: ListTournamentParticipantsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTournamentParticipants>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListTournamentParticipantsQueryOptions(
+    id,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Request to join an approval_required tournament
+ */
+export const getRequestJoinTournamentUrl = (id: number) => {
+  return `/api/tournaments/${id}/request-join`;
+};
+
+export const requestJoinTournament = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(getRequestJoinTournamentUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRequestJoinTournamentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestJoinTournament>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestJoinTournament>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["requestJoinTournament"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestJoinTournament>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return requestJoinTournament(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestJoinTournamentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestJoinTournament>>
+>;
+
+export type RequestJoinTournamentMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Request to join an approval_required tournament
+ */
+export const useRequestJoinTournament = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestJoinTournament>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestJoinTournament>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getRequestJoinTournamentMutationOptions(options));
+};
+
+/**
+ * @summary Open-join a tournament (joinMode open_join)
+ */
+export const getOpenJoinTournamentUrl = (id: number) => {
+  return `/api/tournaments/${id}/join`;
+};
+
+export const openJoinTournament = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(getOpenJoinTournamentUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getOpenJoinTournamentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openJoinTournament>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof openJoinTournament>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["openJoinTournament"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof openJoinTournament>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return openJoinTournament(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type OpenJoinTournamentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof openJoinTournament>>
+>;
+
+export type OpenJoinTournamentMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Open-join a tournament (joinMode open_join)
+ */
+export const useOpenJoinTournament = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openJoinTournament>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof openJoinTournament>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getOpenJoinTournamentMutationOptions(options));
+};
+
+/**
+ * @summary Alias for open-join
+ */
+export const getOpenJoinTournamentAliasUrl = (id: number) => {
+  return `/api/tournaments/${id}/open-join`;
+};
+
+export const openJoinTournamentAlias = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(getOpenJoinTournamentAliasUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getOpenJoinTournamentAliasMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openJoinTournamentAlias>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof openJoinTournamentAlias>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["openJoinTournamentAlias"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof openJoinTournamentAlias>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return openJoinTournamentAlias(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type OpenJoinTournamentAliasMutationResult = NonNullable<
+  Awaited<ReturnType<typeof openJoinTournamentAlias>>
+>;
+
+export type OpenJoinTournamentAliasMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Alias for open-join
+ */
+export const useOpenJoinTournamentAlias = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openJoinTournamentAlias>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof openJoinTournamentAlias>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getOpenJoinTournamentAliasMutationOptions(options));
+};
+
+/**
+ * @summary Join a link_only tournament with an invite token
+ */
+export const getJoinTournamentViaLinkUrl = (id: number) => {
+  return `/api/tournaments/${id}/join-via-link`;
+};
+
+export const joinTournamentViaLink = async (
+  id: number,
+  joinViaLinkBody: JoinViaLinkBody,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(getJoinTournamentViaLinkUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(joinViaLinkBody),
+  });
+};
+
+export const getJoinTournamentViaLinkMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof joinTournamentViaLink>>,
+    TError,
+    { id: number; data: BodyType<JoinViaLinkBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof joinTournamentViaLink>>,
+  TError,
+  { id: number; data: BodyType<JoinViaLinkBody> },
+  TContext
+> => {
+  const mutationKey = ["joinTournamentViaLink"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof joinTournamentViaLink>>,
+    { id: number; data: BodyType<JoinViaLinkBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return joinTournamentViaLink(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type JoinTournamentViaLinkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof joinTournamentViaLink>>
+>;
+export type JoinTournamentViaLinkMutationBody = BodyType<JoinViaLinkBody>;
+export type JoinTournamentViaLinkMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Join a link_only tournament with an invite token
+ */
+export const useJoinTournamentViaLink = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof joinTournamentViaLink>>,
+    TError,
+    { id: number; data: BodyType<JoinViaLinkBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof joinTournamentViaLink>>,
+  TError,
+  { id: number; data: BodyType<JoinViaLinkBody> },
+  TContext
+> => {
+  return useMutation(getJoinTournamentViaLinkMutationOptions(options));
+};
+
+/**
+ * @summary Invite a user by username or userId (commissioner only)
+ */
+export const getInviteTournamentParticipantUrl = (id: number) => {
+  return `/api/tournaments/${id}/invite`;
+};
+
+export const inviteTournamentParticipant = async (
+  id: number,
+  inviteParticipantBody: InviteParticipantBody,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(getInviteTournamentParticipantUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(inviteParticipantBody),
+  });
+};
+
+export const getInviteTournamentParticipantMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof inviteTournamentParticipant>>,
+    TError,
+    { id: number; data: BodyType<InviteParticipantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof inviteTournamentParticipant>>,
+  TError,
+  { id: number; data: BodyType<InviteParticipantBody> },
+  TContext
+> => {
+  const mutationKey = ["inviteTournamentParticipant"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof inviteTournamentParticipant>>,
+    { id: number; data: BodyType<InviteParticipantBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return inviteTournamentParticipant(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type InviteTournamentParticipantMutationResult = NonNullable<
+  Awaited<ReturnType<typeof inviteTournamentParticipant>>
+>;
+export type InviteTournamentParticipantMutationBody =
+  BodyType<InviteParticipantBody>;
+export type InviteTournamentParticipantMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Invite a user by username or userId (commissioner only)
+ */
+export const useInviteTournamentParticipant = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof inviteTournamentParticipant>>,
+    TError,
+    { id: number; data: BodyType<InviteParticipantBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof inviteTournamentParticipant>>,
+  TError,
+  { id: number; data: BodyType<InviteParticipantBody> },
+  TContext
+> => {
+  return useMutation(getInviteTournamentParticipantMutationOptions(options));
+};
+
+/**
+ * @summary Accept a pending invitation
+ */
+export const getAcceptTournamentInviteUrl = (id: number) => {
+  return `/api/tournaments/${id}/accept-invite`;
+};
+
+export const acceptTournamentInvite = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(getAcceptTournamentInviteUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getAcceptTournamentInviteMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof acceptTournamentInvite>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof acceptTournamentInvite>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["acceptTournamentInvite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof acceptTournamentInvite>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return acceptTournamentInvite(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AcceptTournamentInviteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof acceptTournamentInvite>>
+>;
+
+export type AcceptTournamentInviteMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Accept a pending invitation
+ */
+export const useAcceptTournamentInvite = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof acceptTournamentInvite>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof acceptTournamentInvite>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getAcceptTournamentInviteMutationOptions(options));
+};
+
+/**
+ * @summary Decline a pending invitation
+ */
+export const getDeclineTournamentInviteUrl = (id: number) => {
+  return `/api/tournaments/${id}/decline-invite`;
+};
+
+export const declineTournamentInvite = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(getDeclineTournamentInviteUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getDeclineTournamentInviteMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof declineTournamentInvite>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof declineTournamentInvite>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["declineTournamentInvite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof declineTournamentInvite>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return declineTournamentInvite(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeclineTournamentInviteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof declineTournamentInvite>>
+>;
+
+export type DeclineTournamentInviteMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Decline a pending invitation
+ */
+export const useDeclineTournamentInvite = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof declineTournamentInvite>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof declineTournamentInvite>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getDeclineTournamentInviteMutationOptions(options));
+};
+
+/**
+ * @summary Approve a join request (commissioner only)
+ */
+export const getApproveTournamentParticipantUrl = (
+  id: number,
+  participantId: number,
+) => {
+  return `/api/tournaments/${id}/participants/${participantId}/approve`;
+};
+
+export const approveTournamentParticipant = async (
+  id: number,
+  participantId: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(
+    getApproveTournamentParticipantUrl(id, participantId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getApproveTournamentParticipantMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveTournamentParticipant>>,
+    TError,
+    { id: number; participantId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof approveTournamentParticipant>>,
+  TError,
+  { id: number; participantId: number },
+  TContext
+> => {
+  const mutationKey = ["approveTournamentParticipant"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof approveTournamentParticipant>>,
+    { id: number; participantId: number }
+  > = (props) => {
+    const { id, participantId } = props ?? {};
+
+    return approveTournamentParticipant(id, participantId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ApproveTournamentParticipantMutationResult = NonNullable<
+  Awaited<ReturnType<typeof approveTournamentParticipant>>
+>;
+
+export type ApproveTournamentParticipantMutationError =
+  ErrorType<ErrorResponse>;
+
+/**
+ * @summary Approve a join request (commissioner only)
+ */
+export const useApproveTournamentParticipant = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof approveTournamentParticipant>>,
+    TError,
+    { id: number; participantId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof approveTournamentParticipant>>,
+  TError,
+  { id: number; participantId: number },
+  TContext
+> => {
+  return useMutation(getApproveTournamentParticipantMutationOptions(options));
+};
+
+/**
+ * @summary Reject an invite or join request (commissioner only)
+ */
+export const getRejectTournamentParticipantUrl = (
+  id: number,
+  participantId: number,
+) => {
+  return `/api/tournaments/${id}/participants/${participantId}/reject`;
+};
+
+export const rejectTournamentParticipant = async (
+  id: number,
+  participantId: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(
+    getRejectTournamentParticipantUrl(id, participantId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getRejectTournamentParticipantMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof rejectTournamentParticipant>>,
+    TError,
+    { id: number; participantId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof rejectTournamentParticipant>>,
+  TError,
+  { id: number; participantId: number },
+  TContext
+> => {
+  const mutationKey = ["rejectTournamentParticipant"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof rejectTournamentParticipant>>,
+    { id: number; participantId: number }
+  > = (props) => {
+    const { id, participantId } = props ?? {};
+
+    return rejectTournamentParticipant(id, participantId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RejectTournamentParticipantMutationResult = NonNullable<
+  Awaited<ReturnType<typeof rejectTournamentParticipant>>
+>;
+
+export type RejectTournamentParticipantMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Reject an invite or join request (commissioner only)
+ */
+export const useRejectTournamentParticipant = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof rejectTournamentParticipant>>,
+    TError,
+    { id: number; participantId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof rejectTournamentParticipant>>,
+  TError,
+  { id: number; participantId: number },
+  TContext
+> => {
+  return useMutation(getRejectTournamentParticipantMutationOptions(options));
+};
+
+/**
+ * @summary Remove a joined participant (commissioner only)
+ */
+export const getRemoveTournamentParticipantUrl = (
+  id: number,
+  participantId: number,
+) => {
+  return `/api/tournaments/${id}/participants/${participantId}/remove`;
+};
+
+export const removeTournamentParticipant = async (
+  id: number,
+  participantId: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(
+    getRemoveTournamentParticipantUrl(id, participantId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getRemoveTournamentParticipantMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeTournamentParticipant>>,
+    TError,
+    { id: number; participantId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof removeTournamentParticipant>>,
+  TError,
+  { id: number; participantId: number },
+  TContext
+> => {
+  const mutationKey = ["removeTournamentParticipant"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof removeTournamentParticipant>>,
+    { id: number; participantId: number }
+  > = (props) => {
+    const { id, participantId } = props ?? {};
+
+    return removeTournamentParticipant(id, participantId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RemoveTournamentParticipantMutationResult = NonNullable<
+  Awaited<ReturnType<typeof removeTournamentParticipant>>
+>;
+
+export type RemoveTournamentParticipantMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Remove a joined participant (commissioner only)
+ */
+export const useRemoveTournamentParticipant = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof removeTournamentParticipant>>,
+    TError,
+    { id: number; participantId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof removeTournamentParticipant>>,
+  TError,
+  { id: number; participantId: number },
+  TContext
+> => {
+  return useMutation(getRemoveTournamentParticipantMutationOptions(options));
+};
+
+/**
+ * @summary Leave a tournament as a joined participant
+ */
+export const getLeaveTournamentUrl = (id: number) => {
+  return `/api/tournaments/${id}/leave`;
+};
+
+export const leaveTournament = async (
+  id: number,
+  options?: RequestInit,
+): Promise<ParticipantRecord> => {
+  return customFetch<ParticipantRecord>(getLeaveTournamentUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getLeaveTournamentMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof leaveTournament>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof leaveTournament>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["leaveTournament"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof leaveTournament>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return leaveTournament(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LeaveTournamentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof leaveTournament>>
+>;
+
+export type LeaveTournamentMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Leave a tournament as a joined participant
+ */
+export const useLeaveTournament = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof leaveTournament>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof leaveTournament>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getLeaveTournamentMutationOptions(options));
+};
+
+/**
+ * @summary Generate or rotate an invite-link token (commissioner only)
+ */
+export const getGenerateTournamentInviteLinkUrl = (id: number) => {
+  return `/api/tournaments/${id}/invite-link`;
+};
+
+export const generateTournamentInviteLink = async (
+  id: number,
+  options?: RequestInit,
+): Promise<InviteLinkResponse> => {
+  return customFetch<InviteLinkResponse>(
+    getGenerateTournamentInviteLinkUrl(id),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getGenerateTournamentInviteLinkMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generateTournamentInviteLink>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof generateTournamentInviteLink>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  const mutationKey = ["generateTournamentInviteLink"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof generateTournamentInviteLink>>,
+    { id: number }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return generateTournamentInviteLink(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type GenerateTournamentInviteLinkMutationResult = NonNullable<
+  Awaited<ReturnType<typeof generateTournamentInviteLink>>
+>;
+
+export type GenerateTournamentInviteLinkMutationError =
+  ErrorType<ErrorResponse>;
+
+/**
+ * @summary Generate or rotate an invite-link token (commissioner only)
+ */
+export const useGenerateTournamentInviteLink = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof generateTournamentInviteLink>>,
+    TError,
+    { id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof generateTournamentInviteLink>>,
+  TError,
+  { id: number },
+  TContext
+> => {
+  return useMutation(getGenerateTournamentInviteLinkMutationOptions(options));
 };
 
 /**

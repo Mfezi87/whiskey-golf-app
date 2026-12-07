@@ -39,6 +39,36 @@ export interface AuthResponse {
   user: User;
 }
 
+export type TournamentVisibility =
+  (typeof TournamentVisibility)[keyof typeof TournamentVisibility];
+
+export const TournamentVisibility = {
+  public: "public",
+  private: "private",
+} as const;
+
+export type TournamentJoinMode =
+  (typeof TournamentJoinMode)[keyof typeof TournamentJoinMode];
+
+export const TournamentJoinMode = {
+  open_join: "open_join",
+  approval_required: "approval_required",
+  invite_only: "invite_only",
+  link_only: "link_only",
+} as const;
+
+export type TournamentParticipantStatus =
+  (typeof TournamentParticipantStatus)[keyof typeof TournamentParticipantStatus];
+
+export const TournamentParticipantStatus = {
+  invited: "invited",
+  requested: "requested",
+  joined: "joined",
+  rejected: "rejected",
+  removed: "removed",
+  left: "left",
+} as const;
+
 export type TournamentStatus =
   (typeof TournamentStatus)[keyof typeof TournamentStatus];
 
@@ -63,6 +93,11 @@ export interface Tournament {
   createdAt: string;
   /** @nullable */
   completedAt?: string | null;
+  /** @nullable */
+  commissionerUserId?: number | null;
+  visibility?: TournamentVisibility;
+  joinMode?: TournamentJoinMode;
+  inviteLinkEnabled?: boolean;
 }
 
 export type TournamentDetailStatus =
@@ -181,6 +216,11 @@ export interface TournamentDetail {
   createdAt: string;
   /** @nullable */
   completedAt?: string | null;
+  /** @nullable */
+  commissionerUserId?: number | null;
+  visibility?: TournamentVisibility;
+  joinMode?: TournamentJoinMode;
+  inviteLinkEnabled?: boolean;
   config: TournamentConfig;
   golfers: TournamentGolfer[];
   teams: FantasyTeam[];
@@ -222,6 +262,8 @@ export interface CreateTournamentBody {
   endDate: string;
   /** @nullable */
   notes?: string | null;
+  visibility?: TournamentVisibility;
+  joinMode?: TournamentJoinMode;
   config?: UpdateTournamentConfigBody;
 }
 
@@ -243,6 +285,56 @@ export interface UpdateTournamentBody {
   status?: UpdateTournamentBodyStatus;
   /** @nullable */
   notes?: string | null;
+  visibility?: TournamentVisibility;
+  joinMode?: TournamentJoinMode;
+}
+
+export interface ParticipantRecord {
+  id: number;
+  tournamentId: number;
+  userId: number;
+  username: string;
+  displayName: string;
+  status: TournamentParticipantStatus;
+  /** @nullable */
+  invitedByUserId: number | null;
+  /** @nullable */
+  respondedAt: string | null;
+  /** @nullable */
+  joinedAt: string | null;
+  /** @nullable */
+  removedAt: string | null;
+  createdAt: string;
+}
+
+export interface ParticipantListResponse {
+  participants: ParticipantRecord[];
+  myParticipant: ParticipantRecord | null;
+  isCommissioner: boolean;
+  tournamentJoinMode: TournamentJoinMode;
+  tournamentVisibility: TournamentVisibility;
+  /** @nullable */
+  commissionerUserId: number | null;
+}
+
+export interface JoinViaLinkBody {
+  /** @minLength 1 */
+  token: string;
+}
+
+/**
+ * Provide username or userId
+ */
+export interface InviteParticipantBody {
+  /** @minLength 1 */
+  username?: string;
+  /** @minimum 1 */
+  userId?: number;
+}
+
+export interface InviteLinkResponse {
+  token: string;
+  enabled: boolean;
 }
 
 export interface PositionPoints {
@@ -560,3 +652,10 @@ export interface DashboardSummary {
   leaderboardSnapshot: LeaderboardEntry[];
   totalUsers: number;
 }
+
+export type ListTournamentParticipantsParams = {
+  /**
+   * Invite-link token (required for link_only access when not already a member)
+   */
+  invite?: string;
+};

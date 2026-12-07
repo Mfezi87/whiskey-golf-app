@@ -24,6 +24,8 @@ tags:
     description: Results and scoring
   - name: leaderboard
     description: Leaderboard and stats
+  - name: participants
+    description: Tournament participant access and membership
 paths:
   /healthz:
     get:
@@ -251,6 +253,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Tournament"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteTournament
+      tags: [tournaments]
+      summary: Delete a tournament (commissioner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tournament deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Not found
           content:
@@ -787,11 +818,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/Tournament"
 
-  /tournaments/{id}/join:
+  /tournaments/{id}/draft/join:
     post:
-      operationId: joinTournament
+      operationId: joinDraft
       tags: [drafts]
-      summary: Join a tournament (creates a fantasy team for the logged-in user)
+      summary: Join the draft room (creates a fantasy team for the logged-in user)
       parameters:
         - name: id
           in: path
@@ -800,13 +831,371 @@ paths:
             type: integer
       responses:
         "200":
-          description: Joined tournament
+          description: Joined draft
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DraftState"
         "400":
           description: Already joined or tournament not in draft state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/participants:
+    get:
+      operationId: listTournamentParticipants
+      tags: [participants]
+      summary: List participants visible to the current user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: invite
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Invite-link token (required for link_only access when not already a member)
+      responses:
+        "200":
+          description: Participant list and viewer context
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantListResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/request-join:
+    post:
+      operationId: requestJoinTournament
+      tags: [participants]
+      summary: Request to join an approval_required tournament
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "201":
+          description: Join request created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/join:
+    post:
+      operationId: openJoinTournament
+      tags: [participants]
+      summary: Open-join a tournament (joinMode open_join)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "201":
+          description: Joined as participant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/open-join:
+    post:
+      operationId: openJoinTournamentAlias
+      tags: [participants]
+      summary: Alias for open-join
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "201":
+          description: Joined as participant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/join-via-link:
+    post:
+      operationId: joinTournamentViaLink
+      tags: [participants]
+      summary: Join a link_only tournament with an invite token
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinViaLinkBody"
+      responses:
+        "201":
+          description: Joined via invite link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/invite:
+    post:
+      operationId: inviteTournamentParticipant
+      tags: [participants]
+      summary: Invite a user by username or userId (commissioner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteParticipantBody"
+      responses:
+        "201":
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/accept-invite:
+    post:
+      operationId: acceptTournamentInvite
+      tags: [participants]
+      summary: Accept a pending invitation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invitation accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/decline-invite:
+    post:
+      operationId: declineTournamentInvite
+      tags: [participants]
+      summary: Decline a pending invitation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invitation declined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/participants/{participantId}/approve:
+    post:
+      operationId: approveTournamentParticipant
+      tags: [participants]
+      summary: Approve a join request (commissioner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: participantId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Participant approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/participants/{participantId}/reject:
+    post:
+      operationId: rejectTournamentParticipant
+      tags: [participants]
+      summary: Reject an invite or join request (commissioner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: participantId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Participant rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/participants/{participantId}/remove:
+    post:
+      operationId: removeTournamentParticipant
+      tags: [participants]
+      summary: Remove a joined participant (commissioner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: participantId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Participant removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/leave:
+    post:
+      operationId: leaveTournament
+      tags: [participants]
+      summary: Leave a tournament as a joined participant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Left tournament
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRecord"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /tournaments/{id}/invite-link:
+    post:
+      operationId: generateTournamentInviteLink
+      tags: [participants]
+      summary: Generate or rotate an invite-link token (commissioner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Invite link token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteLinkResponse"
+        "401":
+          description: Unauthorized
           content:
             application/json:
               schema:
@@ -961,6 +1350,18 @@ components:
         - displayName
         - createdAt
 
+    TournamentVisibility:
+      type: string
+      enum: [public, private]
+
+    TournamentJoinMode:
+      type: string
+      enum: [open_join, approval_required, invite_only, link_only]
+
+    TournamentParticipantStatus:
+      type: string
+      enum: [invited, requested, joined, rejected, removed, left]
+
     Tournament:
       type: object
       properties:
@@ -985,6 +1386,14 @@ components:
           type: string
         completedAt:
           type: ["string", "null"]
+        commissionerUserId:
+          type: ["integer", "null"]
+        visibility:
+          $ref: "#/components/schemas/TournamentVisibility"
+        joinMode:
+          $ref: "#/components/schemas/TournamentJoinMode"
+        inviteLinkEnabled:
+          type: boolean
       required:
         - id
         - name
@@ -1017,6 +1426,14 @@ components:
           type: string
         completedAt:
           type: ["string", "null"]
+        commissionerUserId:
+          type: ["integer", "null"]
+        visibility:
+          $ref: "#/components/schemas/TournamentVisibility"
+        joinMode:
+          $ref: "#/components/schemas/TournamentJoinMode"
+        inviteLinkEnabled:
+          type: boolean
         config:
           $ref: "#/components/schemas/TournamentConfig"
         golfers:
@@ -1051,6 +1468,10 @@ components:
           type: string
         notes:
           type: ["string", "null"]
+        visibility:
+          $ref: "#/components/schemas/TournamentVisibility"
+        joinMode:
+          $ref: "#/components/schemas/TournamentJoinMode"
         config:
           $ref: "#/components/schemas/UpdateTournamentConfigBody"
       required:
@@ -1074,6 +1495,106 @@ components:
           enum: [draft, live, completed]
         notes:
           type: ["string", "null"]
+        visibility:
+          $ref: "#/components/schemas/TournamentVisibility"
+        joinMode:
+          $ref: "#/components/schemas/TournamentJoinMode"
+
+    ParticipantRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+        tournamentId:
+          type: integer
+        userId:
+          type: integer
+        username:
+          type: string
+        displayName:
+          type: string
+        status:
+          $ref: "#/components/schemas/TournamentParticipantStatus"
+        invitedByUserId:
+          type: ["integer", "null"]
+        respondedAt:
+          type: ["string", "null"]
+        joinedAt:
+          type: ["string", "null"]
+        removedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required:
+        - id
+        - tournamentId
+        - userId
+        - username
+        - displayName
+        - status
+        - invitedByUserId
+        - respondedAt
+        - joinedAt
+        - removedAt
+        - createdAt
+
+    ParticipantListResponse:
+      type: object
+      properties:
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/ParticipantRecord"
+        myParticipant:
+          oneOf:
+            - $ref: "#/components/schemas/ParticipantRecord"
+            - type: "null"
+        isCommissioner:
+          type: boolean
+        tournamentJoinMode:
+          $ref: "#/components/schemas/TournamentJoinMode"
+        tournamentVisibility:
+          $ref: "#/components/schemas/TournamentVisibility"
+        commissionerUserId:
+          type: ["integer", "null"]
+      required:
+        - participants
+        - myParticipant
+        - isCommissioner
+        - tournamentJoinMode
+        - tournamentVisibility
+        - commissionerUserId
+
+    JoinViaLinkBody:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+      required:
+        - token
+
+    InviteParticipantBody:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+        userId:
+          type: integer
+          minimum: 1
+      description: Provide username or userId
+
+    InviteLinkResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        enabled:
+          type: boolean
+      required:
+        - token
+        - enabled
 
     TournamentConfig:
       type: object

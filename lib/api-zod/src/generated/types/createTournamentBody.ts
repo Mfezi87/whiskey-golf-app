@@ -5,6 +5,8 @@
  * Whiskey Golf Fantasy Golf API
  * OpenAPI spec version: 0.1.0
  */
+import type { TournamentJoinMode } from "./tournamentJoinMode";
+import type { TournamentVisibility } from "./tournamentVisibility";
 import type { UpdateTournamentConfigBody } from "./updateTournamentConfigBody";
 
 export interface CreateTournamentBody {
@@ -15,5 +17,7 @@ export interface CreateTournamentBody {
   endDate: string;
   /** @nullable */
   notes?: string | null;
+  visibility?: TournamentVisibility;
+  joinMode?: TournamentJoinMode;
   config?: UpdateTournamentConfigBody;
 }
