@@ -38,7 +38,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Layout } from "@/components/Layout";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Lock, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Lock, CheckCircle2, Zap } from "lucide-react";
 import { useInterval } from "@/hooks/useInterval";
 import { getApiErrorMessage } from "@/lib/api-error";
 import { StatusBadge } from "./status-badge";
@@ -348,6 +348,18 @@ export default function TournamentDetailPage() {
             <div className="flex items-center flex-wrap gap-2 mb-1">
               <h1 className="text-xl sm:text-2xl font-bold text-foreground truncate">{t.name}</h1>
               <StatusBadge status={t.status} />
+              {isMyTurn && t.status === "draft" && !draft?.isLocked && (
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-primary-foreground"
+                  data-testid="badge-your-turn"
+                >
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary-foreground/80 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary-foreground" />
+                  </span>
+                  Your turn
+                </span>
+              )}
             </div>
             <p className="text-sm text-muted-foreground">
               {t.startDate} — {t.endDate}
@@ -369,6 +381,35 @@ export default function TournamentDetailPage() {
             )}
           </div>
         </div>
+
+        {isMyTurn && t.status === "draft" && !draft?.isLocked && (
+          <div
+            className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border-2 border-primary bg-primary/15 px-4 py-3"
+            data-testid="banner-your-turn"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center flex-shrink-0">
+                <Zap className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-foreground">It's your turn to pick</p>
+                <p className="text-xs text-muted-foreground">Open the draft room and lock in your next golfer.</p>
+              </div>
+            </div>
+            {tab !== "draft" && (
+              <Button
+                size="sm"
+                className="w-full sm:w-auto font-semibold"
+                onClick={() => setTab("draft")}
+                data-testid="button-open-draft-room"
+              >
+                Open draft room
+              </Button>
+            )}
+          </div>
+        )}
 
         <div className="flex gap-0 border-b border-border mb-4 sm:mb-6 overflow-x-auto">
           {tabs.map(({ key, label }) => (
