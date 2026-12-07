@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db, tournamentsTable, tournamentGolfersTable, fantasyTeamsTable, fantasyTeamPicksTable, tournamentConfigsTable, usersTable } from "@workspace/db";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import {
   GetDraftStateParams,
   MakeDraftPickParams,
@@ -12,6 +12,7 @@ import {
   LockDraftParams,
   JoinTournamentParams,
 } from "@workspace/api-zod";
+import { BadRequestError, ForbiddenError } from "../lib/http-errors";
 import { asyncHandler } from "../middlewares/error-handler";
 import { requireAuth, requireCommissioner } from "../middlewares/require-auth";
 
@@ -19,6 +20,22 @@ const router: IRouter = Router();
 
 function parseId(raw: string | string[]): number {
   return parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
+}
+
+type FantasyTeamRow = typeof fantasyTeamsTable.$inferSelect;
+
+/** Team owner or commissioner (manage mode) may modify a team's roster. */
+function assertCanManageTeam(
+  tournament: typeof tournamentsTable.$inferSelect,
+  team: FantasyTeamRow,
+  userId: number,
+): { isOwner: boolean; isCommissioner: boolean } {
+  const isOwner = team.userId === userId;
+  const isCommissioner = tournament.commissionerUserId === userId;
+  if (!isOwner && !isCommissioner) {
+    throw new ForbiddenError("You can only modify your own team");
+  }
+  return { isOwner, isCommissioner };
 }
 
 async function buildDraftState(tournamentId: number) {
@@ -186,22 +203,46 @@ router.get("/tournaments/:id/draft/state", async (req, res): Promise<void> => {
   res.json(state);
 });
 
-router.post("/tournaments/:id/draft/pick", async (req, res): Promise<void> => {
+router.post("/tournaments/:id/draft/pick", asyncHandler(async (req, res): Promise<void> => {
   const params = MakeDraftPickParams.safeParse({ id: parseId(req.params.id) });
-  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  if (!params.success) throw new BadRequestError(params.error.message);
   const body = MakeDraftPickBody.safeParse(req.body);
-  if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
+  if (!body.success) throw new BadRequestError(body.error.message);
+
+  const userId = requireAuth(req);
 
   const [tournament] = await db.select().from(tournamentsTable).where(eq(tournamentsTable.id, params.data.id));
   if (!tournament || tournament.status !== "draft") {
-    res.status(400).json({ error: "Tournament is not in draft state" });
-    return;
+    throw new BadRequestError("Tournament is not in draft state");
+  }
+
+  const [team] = await db.select().from(fantasyTeamsTable).where(eq(fantasyTeamsTable.id, body.data.teamId));
+  if (!team || team.tournamentId !== params.data.id) {
+    throw new BadRequestError("Team not found");
+  }
+
+  const { isOwner, isCommissioner } = assertCanManageTeam(tournament, team, userId);
+
+  const draftState = await buildDraftState(params.data.id);
+  if (!draftState) throw new BadRequestError("Tournament not found");
+  if (draftState.currentTurnUserId == null) {
+    throw new BadRequestError("Draft has no remaining picks");
+  }
+  if (team.userId !== draftState.currentTurnUserId) {
+    throw new ForbiddenError(
+      isCommissioner && !isOwner
+        ? "In manage mode you can only pick for the team whose turn it is"
+        : "It is not your turn to pick",
+    );
+  }
+  if (!isCommissioner && userId !== draftState.currentTurnUserId) {
+    throw new ForbiddenError("It is not your turn to pick");
   }
 
   // Verify golfer exists in pool
   const [golfer] = await db.select().from(tournamentGolfersTable)
     .where(and(eq(tournamentGolfersTable.id, body.data.golferPoolId), eq(tournamentGolfersTable.tournamentId, params.data.id)));
-  if (!golfer) { res.status(400).json({ error: "Golfer not found in tournament pool" }); return; }
+  if (!golfer) throw new BadRequestError("Golfer not found in tournament pool");
 
   // Check not already picked
   const existingTeams = await db.select().from(fantasyTeamsTable).where(eq(fantasyTeamsTable.tournamentId, params.data.id));
@@ -209,16 +250,8 @@ router.post("/tournaments/:id/draft/pick", async (req, res): Promise<void> => {
     const [existingPick] = await db.select().from(fantasyTeamPicksTable)
       .where(and(eq(fantasyTeamPicksTable.fantasyTeamId, t.id), eq(fantasyTeamPicksTable.golferPoolId, body.data.golferPoolId)));
     if (existingPick) {
-      res.status(400).json({ error: `${golfer.golferName} is already picked` });
-      return;
+      throw new BadRequestError(`${golfer.golferName} is already picked`);
     }
-  }
-
-  // Get the team
-  const [team] = await db.select().from(fantasyTeamsTable).where(eq(fantasyTeamsTable.id, body.data.teamId));
-  if (!team || team.tournamentId !== params.data.id) {
-    res.status(400).json({ error: "Team not found" });
-    return;
   }
 
   const existingPicks = await db.select({ pick: fantasyTeamPicksTable, golfer: tournamentGolfersTable })
@@ -227,16 +260,14 @@ router.post("/tournaments/:id/draft/pick", async (req, res): Promise<void> => {
     .where(eq(fantasyTeamPicksTable.fantasyTeamId, body.data.teamId));
   const [config] = await db.select().from(tournamentConfigsTable).where(eq(tournamentConfigsTable.tournamentId, params.data.id));
   if (existingPicks.length >= (config?.rosterSize ?? 4)) {
-    res.status(400).json({ error: "Team roster is full" });
-    return;
+    throw new BadRequestError("Team roster is full");
   }
 
   // Enforce salary cap
   if (config && golfer.salary != null) {
     const currentSalary = existingPicks.reduce((sum, { golfer: g }) => sum + (g.salary ?? 0), 0);
     if (currentSalary + golfer.salary > config.salaryCap) {
-      res.status(400).json({ error: `Adding ${golfer.golferName} ($${golfer.salary}M) would exceed the salary cap of $${config.salaryCap}M (current: $${currentSalary}M)` });
-      return;
+      throw new BadRequestError(`Adding ${golfer.golferName} ($${golfer.salary}M) would exceed the salary cap of $${config.salaryCap}M (current: $${currentSalary}M)`);
     }
   }
 
@@ -250,30 +281,59 @@ router.post("/tournaments/:id/draft/pick", async (req, res): Promise<void> => {
 
   const state = await buildDraftState(params.data.id);
   res.json(state);
-});
+}));
 
-router.post("/tournaments/:id/draft/remove-pick", async (req, res): Promise<void> => {
+router.post("/tournaments/:id/draft/remove-pick", asyncHandler(async (req, res): Promise<void> => {
   const params = RemoveDraftPickParams.safeParse({ id: parseId(req.params.id) });
-  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  if (!params.success) throw new BadRequestError(params.error.message);
   const body = RemoveDraftPickBody.safeParse(req.body);
-  if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
+  if (!body.success) throw new BadRequestError(body.error.message);
+
+  const userId = requireAuth(req);
 
   const [tournament] = await db.select().from(tournamentsTable).where(eq(tournamentsTable.id, params.data.id));
   if (!tournament || tournament.status !== "draft") {
-    res.status(400).json({ error: "Tournament is not in draft state" });
-    return;
+    throw new BadRequestError("Tournament is not in draft state");
   }
+
+  const [pick] = await db.select().from(fantasyTeamPicksTable).where(eq(fantasyTeamPicksTable.id, body.data.pickId));
+  if (!pick) throw new BadRequestError("Pick not found");
+
+  const [team] = await db.select().from(fantasyTeamsTable).where(eq(fantasyTeamsTable.id, pick.fantasyTeamId));
+  if (!team || team.tournamentId !== params.data.id) {
+    throw new BadRequestError("Pick does not belong to this tournament");
+  }
+
+  assertCanManageTeam(tournament, team, userId);
 
   await db.delete(fantasyTeamPicksTable).where(eq(fantasyTeamPicksTable.id, body.data.pickId));
   const state = await buildDraftState(params.data.id);
   res.json(state);
-});
+}));
 
-router.post("/tournaments/:id/draft/set-captain", async (req, res): Promise<void> => {
+router.post("/tournaments/:id/draft/set-captain", asyncHandler(async (req, res): Promise<void> => {
   const params = SetCaptainParams.safeParse({ id: parseId(req.params.id) });
-  if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
+  if (!params.success) throw new BadRequestError(params.error.message);
   const body = SetCaptainBody.safeParse(req.body);
-  if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
+  if (!body.success) throw new BadRequestError(body.error.message);
+
+  const userId = requireAuth(req);
+
+  const [tournament] = await db.select().from(tournamentsTable).where(eq(tournamentsTable.id, params.data.id));
+  if (!tournament || tournament.status !== "draft") {
+    throw new BadRequestError("Tournament is not in draft state");
+  }
+
+  const [team] = await db.select().from(fantasyTeamsTable).where(eq(fantasyTeamsTable.id, body.data.teamId));
+  if (!team || team.tournamentId !== params.data.id) {
+    throw new BadRequestError("Team not found");
+  }
+
+  assertCanManageTeam(tournament, team, userId);
+
+  const [targetPick] = await db.select().from(fantasyTeamPicksTable)
+    .where(and(eq(fantasyTeamPicksTable.id, body.data.pickId), eq(fantasyTeamPicksTable.fantasyTeamId, body.data.teamId)));
+  if (!targetPick) throw new BadRequestError("Pick not found on this team");
 
   // Clear all captains on this team first
   const teamPicks = await db.select().from(fantasyTeamPicksTable).where(eq(fantasyTeamPicksTable.fantasyTeamId, body.data.teamId));
@@ -285,7 +345,7 @@ router.post("/tournaments/:id/draft/set-captain", async (req, res): Promise<void
 
   const state = await buildDraftState(params.data.id);
   res.json(state);
-});
+}));
 
 async function handleDraftJoin(req: import("express").Request, res: import("express").Response): Promise<void> {
   const params = JoinTournamentParams.safeParse({ id: parseId(req.params.id) });
