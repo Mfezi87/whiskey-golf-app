@@ -237,17 +237,29 @@ export default function TournamentDetailPage() {
       { id, data: { golferPoolId, teamId } },
       {
         onSuccess: invalidateDraft,
-        onError: (err) => toast({ title: "Pick failed", description: (err as Error).message, variant: "destructive" }),
+        onError: (err) => toast({ title: "Pick failed", description: getApiErrorMessage(err), variant: "destructive" }),
       }
     );
   };
 
   const handleRemovePick = (pickId: number) => {
-    removeMutation.mutate({ id, data: { pickId } }, { onSuccess: invalidateDraft });
+    removeMutation.mutate(
+      { id, data: { pickId } },
+      {
+        onSuccess: invalidateDraft,
+        onError: (err) => toast({ title: "Could not remove pick", description: getApiErrorMessage(err), variant: "destructive" }),
+      }
+    );
   };
 
   const handleCaptain = (pickId: number, teamId: number) => {
-    captainMutation.mutate({ id, data: { pickId, teamId } }, { onSuccess: invalidateDraft });
+    captainMutation.mutate(
+      { id, data: { pickId, teamId } },
+      {
+        onSuccess: invalidateDraft,
+        onError: (err) => toast({ title: "Could not set captain", description: getApiErrorMessage(err), variant: "destructive" }),
+      }
+    );
   };
 
   const handleJoin = () => {
@@ -270,6 +282,12 @@ export default function TournamentDetailPage() {
   };
 
   const isCommissioner = t?.commissionerUserId != null && user?.id === t.commissionerUserId;
+  // Manage mode is commissioner-only; drop it if the user is not the commissioner
+  const effectiveManageMode = manageMode && !!isCommissioner;
+
+  useEffect(() => {
+    if (manageMode && !isCommissioner) setManageMode(false);
+  }, [manageMode, isCommissioner]);
 
   const handleComplete = () => {
     completeMutation.mutate({ id }, {
@@ -285,9 +303,9 @@ export default function TournamentDetailPage() {
   const isMyTurn = draft?.currentTurnUserId === user?.id;
   const currentTurnTeam = draft?.teams?.find(t => t.userId === draft?.currentTurnUserId);
   const pickedGolferIds = new Set(draft?.teams?.flatMap(t => t.picks.map(p => p.golferPoolId)) ?? []);
-  // In manage mode, we pick for the team whose turn it is
-  const activeTeamForPick = manageMode ? currentTurnTeam : myTeam;
-  const canPick = !draft?.isLocked && (isMyTurn || manageMode) && !!activeTeamForPick;
+  // In manage mode, commissioner picks for the team whose turn it is
+  const activeTeamForPick = effectiveManageMode ? currentTurnTeam : myTeam;
+  const canPick = !draft?.isLocked && (isMyTurn || effectiveManageMode) && !!activeTeamForPick;
 
   // Only show drafted golfers in the results tab
   const draftedGolferList = pickedGolferIds.size > 0
@@ -485,9 +503,9 @@ export default function TournamentDetailPage() {
             {!draft?.isLocked && (
               <div className="flex items-center justify-between bg-card border border-card-border rounded-xl px-5 py-3">
                 <div>
-                  {!hasJoined ? (
+                  {!hasJoined && !effectiveManageMode ? (
                     <p className="text-sm text-muted-foreground">You haven't joined this tournament yet.</p>
-                  ) : manageMode ? (
+                  ) : effectiveManageMode ? (
                     <p className="text-sm text-green-400 font-medium">
                       Manage mode: picking for <span className="font-bold">{activeTeamForPick?.userDisplayName ?? "..."}</span>
                     </p>
@@ -508,13 +526,14 @@ export default function TournamentDetailPage() {
                       {joinMutation.isPending ? "Joining..." : "Join Tournament"}
                     </Button>
                   )}
-                  {hasJoined && (
+                  {isCommissioner && (
                     <Button
                       size="sm"
-                      variant={manageMode ? "default" : "outline"}
+                      variant={effectiveManageMode ? "default" : "outline"}
                       onClick={() => setManageMode(m => !m)}
+                      data-testid="button-manage-draft"
                     >
-                      {manageMode ? "Exit Manage Mode" : "Manage Draft"}
+                      {effectiveManageMode ? "Exit Manage Mode" : "Manage Draft"}
                     </Button>
                   )}
                 </div>
@@ -530,7 +549,7 @@ export default function TournamentDetailPage() {
                       {draft?.isLocked
                         ? "Draft Locked"
                         : canPick
-                        ? manageMode
+                        ? effectiveManageMode
                           ? `Picking for ${activeTeamForPick?.userDisplayName ?? "..."}`
                           : "Your Pick"
                         : !hasJoined
@@ -596,7 +615,7 @@ export default function TournamentDetailPage() {
                   draft.teams.map(team => {
                     const isThisMyTeam = team.userId === user?.id;
                     const isThisTeamsTurn = draft.currentTurnUserId === team.userId && !draft.isLocked;
-                    const canEditThisTeam = !draft.isLocked && (isThisMyTeam || manageMode);
+                    const canEditThisTeam = !draft.isLocked && (isThisMyTeam || effectiveManageMode);
                     return (
                       <div key={team.userId} className={`bg-card border rounded-xl overflow-hidden ${isThisTeamsTurn ? "border-primary/60" : "border-card-border"}`}>
                         <div className="flex items-start sm:items-center justify-between gap-2 px-4 py-3 border-b border-border">
