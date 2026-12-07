@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, tournamentsTable, fantasyTeamsTable, fantasyTeamPicksTable, usersTable, tournamentConfigsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
+import { getCurrentTurnUserId, type DraftType } from "../lib/draft-order";
 
 const router: IRouter = Router();
 
@@ -179,29 +180,16 @@ router.get("/dashboard/summary", async (req, res): Promise<void> => {
     let currentTurnUserId: number | null = null;
     let currentTurnUserName: string | null = null;
     if (t.status === "draft" && teams.length > 0) {
-      const rosterSize = config?.rosterSize ?? 4;
-      const draftType = config?.draftType ?? "alternate";
       const teamPickCounts = await Promise.all(teams.map(async ({ team, user }) => {
         const picks = await db.select().from(fantasyTeamPicksTable).where(eq(fantasyTeamPicksTable.fantasyTeamId, team.id));
         return { team, user, pickCount: picks.length };
       }));
-      const totalPicksMade = teamPickCounts.reduce((sum, tc) => sum + tc.pickCount, 0);
-      const maxPossible = teams.length * rosterSize;
-      if (totalPicksMade < maxPossible) {
-        if (draftType === "snake") {
-          const n = teams.length;
-          const round = Math.floor(totalPicksMade / n);
-          const posInRound = totalPicksMade % n;
-          const idx = round % 2 === 0 ? posInRound : n - 1 - posInRound;
-          currentTurnUserId = teamPickCounts[idx]?.team.userId ?? null;
-          currentTurnUserName = teamPickCounts[idx]?.user.displayName ?? null;
-        } else {
-          const minPicks = Math.min(...teamPickCounts.map(tc => tc.pickCount));
-          const next = teamPickCounts.find(tc => tc.pickCount === minPicks);
-          currentTurnUserId = next?.team.userId ?? null;
-          currentTurnUserName = next?.user.displayName ?? null;
-        }
-      }
+      currentTurnUserId = getCurrentTurnUserId({
+        draftType: (config?.draftType ?? "alternate") as DraftType,
+        rosterSize: config?.rosterSize ?? 4,
+        teams: teamPickCounts.map((tc) => ({ userId: tc.team.userId, pickCount: tc.pickCount })),
+      });
+      currentTurnUserName = teamPickCounts.find((tc) => tc.team.userId === currentTurnUserId)?.user.displayName ?? null;
     }
 
     // Current standings (for live tournaments)
